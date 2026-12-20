@@ -1,0 +1,2551 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>부메랑: 호주 — 실시간 멀티플레이어 점수판</title>
+
+  <!-- No-flicker Theme Initialization -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('boomerang_theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var theme = saved || (prefersDark ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    })();
+  </script>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Firebase v10 Compat SDK (App + Realtime Database) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <!-- Google Fonts: Noto Sans KR & Jua -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            outback: {
+              bg: 'var(--bg-page)',
+              card: 'var(--bg-card)',
+              border: 'var(--border-color)',
+              text: 'var(--text-main)',
+              muted: 'var(--text-muted)',
+              terracotta: 'var(--accent-terracotta)',
+              eucalyptus: 'var(--accent-eucalyptus)',
+              gold: 'var(--accent-gold)',
+              teal: 'var(--accent-teal)',
+              berry: 'var(--accent-berry)',
+              ochre: 'var(--accent-ochre)',
+            }
+          },
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'sans-serif'],
+            display: ['"Jua"', '"Noto Sans KR"', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --bg-page: #FBF7F0;
+      --bg-dot: #E6D9C3;
+      --bg-card: #FFFFFF;
+      --bg-surface: #FAF5E8;
+      --bg-surface-2: #F7EFE0;
+      --bg-hover: #F2E8D5;
+      --border-color: #E6D9C3;
+      --text-main: #2C241E;
+      --text-muted: #7A6B5D;
+      --accent-terracotta: #D96B43;
+      --accent-eucalyptus: #5F8D6B;
+      --accent-gold: #E6B44C;
+      --accent-teal: #3E8E9E;
+      --accent-berry: #8B5E83;
+      --accent-ochre: #C98A3E;
+      --scroll-track: #F3EAD8;
+      --scroll-thumb: #D4C2A6;
+    }
+
+    [data-theme="dark"] {
+      --bg-page: #151412;
+      --bg-dot: #2A2723;
+      --bg-card: #201E1B;
+      --bg-surface: #2B2824;
+      --bg-surface-2: #25221E;
+      --bg-hover: #35302B;
+      --border-color: #3A352F;
+      --text-main: #F2EBE0;
+      --text-muted: #B3A89A;
+      --accent-terracotta: #E8825B;
+      --accent-eucalyptus: #72A880;
+      --accent-gold: #F0C362;
+      --accent-teal: #55AEBF;
+      --accent-berry: #B07EA8;
+      --accent-ochre: #DE9F52;
+      --scroll-track: #1D1B18;
+      --scroll-thumb: #464038;
+    }
+
+    body {
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: 'Noto Sans KR', sans-serif;
+      background-image: radial-gradient(var(--bg-dot) 0.75px, transparent 0.75px);
+      background-size: 20px 20px;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--scroll-track); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 9999px; }
+
+    /* Dark mode surface & utility overrides */
+    [data-theme="dark"] header { background-color: rgba(21, 20, 18, 0.94) !important; }
+    [data-theme="dark"] .bg-\[\#FAF5E8\],
+    [data-theme="dark"] .bg-\[\#FAF5E8\]\/60,
+    [data-theme="dark"] .bg-\[\#FAF5E8\]\/70,
+    [data-theme="dark"] .bg-\[\#FAF5E8\]\/95 { background-color: var(--bg-surface) !important; }
+    [data-theme="dark"] .bg-\[\#F7EFE0\],
+    [data-theme="dark"] .bg-\[\#F7EFE0\]\/70 { background-color: var(--bg-surface-2) !important; }
+    [data-theme="dark"] .bg-white,
+    [data-theme="dark"] .bg-white\/95,
+    [data-theme="dark"] .bg-white\/80 { background-color: #2B2824 !important; color: var(--text-main); }
+    [data-theme="dark"] .hover\:bg-\[\#F2E8D5\]:hover,
+    [data-theme="dark"] .hover\:bg-\[\#F7EFE0\]\/70:hover,
+    [data-theme="dark"] .hover\:bg-\[\#FAF5E8\]\/60:hover,
+    [data-theme="dark"] .hover\:bg-\[\#FAF5E8\]\/70:hover { background-color: var(--bg-hover) !important; }
+    [data-theme="dark"] .bg-gray-100,
+    [data-theme="dark"] .bg-gray-200 { background-color: #2E2B27 !important; color: #8E857B !important; border-color: #423D36 !important; }
+    [data-theme="dark"] .bg-\[\#FDF6E2\],
+    [data-theme="dark"] .bg-\[\#FDF6E2\]\/60 { background-color: rgba(240, 195, 98, 0.14) !important; }
+    [data-theme="dark"] .bg-red-50 { background-color: rgba(239, 68, 68, 0.14) !important; border-color: rgba(239, 68, 68, 0.35) !important; color: #FCA5A5 !important; }
+    [data-theme="dark"] .bg-outback-text { background-color: #35302B !important; color: #F2EBE0 !important; }
+    [data-theme="dark"] input, [data-theme="dark"] textarea { color: var(--text-main); }
+    [data-theme="dark"] input::placeholder, [data-theme="dark"] textarea::placeholder { color: #7D7367; }
+
+    @keyframes stampPop {
+      0% { transform: scale(1.22); opacity: 0.7; }
+      60% { transform: scale(0.95); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .stamp-pop { animation: stampPop 0.2s ease-out; }
+
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type=number] { -moz-appearance: textfield; }
+
+    .svg-site-group, .svg-bonus-group { cursor: pointer; }
+    .svg-site-group:hover circle.site-bg { filter: brightness(0.94); }
+    .pb-safe { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ================= APP ROOT ================= -->
+  <div id="appRoot" class="flex-1 flex flex-col">
+    <div class="flex-1 flex flex-col items-center justify-center p-6 text-center">
+      <div class="w-16 h-16 rounded-2xl bg-outback-terracotta text-white flex items-center justify-center text-4xl shadow-md mb-4 animate-bounce">🪃</div>
+      <h1 class="font-display text-2xl text-outback-text">부메랑: 호주</h1>
+      <p class="text-sm text-outback-muted mt-1">실시간 데이터베이스 연결 중...</p>
+    </div>
+  </div>
+
+  <!-- ================= MODAL OVERLAY ================= -->
+  <div id="modalOverlay" class="fixed inset-0 z-50 hidden bg-[#2C241E]/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5" onclick="handleOverlayClick(event)">
+    <div id="modalBox" class="bg-outback-card border-2 border-outback-border rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-outback-border bg-[#F7EFE0] flex items-center justify-between gap-2">
+        <h2 id="modalTitle" class="font-display text-lg sm:text-xl text-outback-text flex items-center gap-2 truncate"></h2>
+        <button onclick="closeModal()" class="w-9 h-9 rounded-xl hover:bg-black/10 flex items-center justify-center text-outback-muted font-bold text-lg shrink-0" aria-label="닫기">✕</button>
+      </div>
+      <div id="modalBody" class="p-4 sm:p-5 overflow-y-auto flex-1"></div>
+      <div id="modalFooter" class="px-5 py-3 border-t border-outback-border bg-[#FAF5E8] flex items-center justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <!-- ================= TOAST CONTAINER ================= -->
+  <div id="toastContainer" class="fixed top-4 sm:top-5 left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex flex-col items-center gap-2 w-full max-w-md px-4"></div>
+
+  <!-- ================= APPLICATION SCRIPT ================= -->
+  <script>
+    /* =========================================================================
+       1. EMBEDDED FIREBASE REALTIME DATABASE CONFIG (ISOLATED PATH)
+       ========================================================================= */
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyALqkCkYL6iTpmranakJ6VVXOs7xQqtb3c",
+      authDomain: "speedrunner-1dd37.firebaseapp.com",
+      databaseURL: "https://speedrunner-1dd37-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "speedrunner-1dd37",
+      storageBucket: "speedrunner-1dd37.firebasestorage.app",
+      messagingSenderId: "406739872132",
+      appId: "1:406739872132:web:ade7a6fbd81769f1b815d1",
+      measurementId: "G-M6VV7BBLSH"
+    };
+
+    const DB_ROOT = 'boomerang_australia';
+
+    const LS_KEYS = {
+      LAST_MEMBER: 'boomerang_last_member_id',
+      CUSTOM_FB_CONFIG: 'boomerang_custom_fb_config',
+      LOCAL_MEMBERS: 'boomerang_local_members_v3',
+      LOCAL_MATCHES: 'boomerang_local_matches_v3',
+      THEME: 'boomerang_theme'
+    };
+
+    /* =========================================================================
+       2. OFFICIAL GAME RULES CONSTANTS
+       ========================================================================= */
+    const REGIONS = [
+      { id: 'WA',  name: '웨스턴 오스트레일리아', short: 'WA',  color: '#D96B43', light: '#FCECE6', sites: ['A', 'B', 'C', 'D'] },
+      { id: 'NT',  name: '노던 준주',           short: 'NT',  color: '#C98A3E', light: '#FAF0E1', sites: ['E', 'F', 'G', 'H'] },
+      { id: 'QLD', name: '퀸즐랜드',            short: 'QLD', color: '#E6B44C', light: '#FDF6E2', sites: ['I', 'J', 'K', 'L'] },
+      { id: 'SA',  name: '사우스 오스트레일리아', short: 'SA',  color: '#5F8D6B', light: '#EAF3EC', sites: ['M', 'N', 'O', 'P'] },
+      { id: 'NSW', name: '뉴사우스웨일스',       short: 'NSW', color: '#3E8E9E', light: '#E6F3F6', sites: ['Q', 'R', 'S', 'T'] },
+      { id: 'VIC', name: '빅토리아',            short: 'VIC', color: '#8B5E83', light: '#F3ECF2', sites: ['U', 'V', 'W', 'X'] },
+      { id: 'TAS', name: '태즈메이니아',        short: 'TAS', color: '#7A4E73', light: '#F1E8F0', sites: ['Y', 'Z', '@', '#'] }
+    ];
+
+    const ACTIVITIES = [
+      { id: 'indigenous',  name: '원주민 문화', icon: '🪃', color: '#D96B43' },
+      { id: 'bushwalking', name: '하이킹',      icon: '🥾', color: '#5F8D6B' },
+      { id: 'swimming',    name: '수영',        icon: '🏊', color: '#3E8E9E' },
+      { id: 'sightseeing', name: '관광/사진',   icon: '📸', color: '#8B5E83' }
+    ];
+
+    const ACTIVITY_SCORE_TABLE = [
+      { count: 1, label: '1개', score: 0 },
+      { count: 2, label: '2개', score: 2 },
+      { count: 3, label: '3개', score: 4 },
+      { count: 4, label: '4개', score: 7 },
+      { count: 5, label: '5개', score: 10 },
+      { count: 6, label: '6개+', score: 15 }
+    ];
+
+    const COLLECTION_ITEMS = [
+      { id: 'leaves',     name: '잎',     icon: '🍃', value: 1 },
+      { id: 'wildflower', name: '야생화', icon: '🌼', value: 2 },
+      { id: 'shells',     name: '조개',   icon: '🐚', value: 3 },
+      { id: 'souvenirs',  name: '기념품', icon: '🎁', value: 5 }
+    ];
+
+    const ANIMAL_ITEMS = [
+      { id: 'kangaroo', name: '캥거루',     icon: '🦘', value: 3 },
+      { id: 'emu',      name: '에뮤',       icon: '🦤', value: 4 },
+      { id: 'wombat',   name: '웜뱃',       icon: '🐻', value: 5 },
+      { id: 'koala',    name: '코알라',     icon: '🐨', value: 7 },
+      { id: 'platypus', name: '오리너구리', icon: '🦆', value: 9 }
+    ];
+
+    const SVG_SITE_COORDS = {
+      A: { x: 82, y: 185 }, B: { x: 118, y: 185 }, C: { x: 82, y: 222 }, D: { x: 118, y: 222 },
+      E: { x: 204, y: 118 }, F: { x: 240, y: 118 }, G: { x: 204, y: 154 }, H: { x: 240, y: 154 },
+      I: { x: 325, y: 145 }, J: { x: 361, y: 145 }, K: { x: 325, y: 182 }, L: { x: 361, y: 182 },
+      M: { x: 226, y: 238 }, N: { x: 262, y: 238 }, O: { x: 226, y: 274 }, P: { x: 262, y: 274 },
+      Q: { x: 344, y: 268 }, R: { x: 380, y: 268 }, S: { x: 344, y: 304 }, T: { x: 380, y: 304 },
+      U: { x: 264, y: 356 }, V: { x: 298, y: 356 }, W: { x: 264, y: 390 }, X: { x: 298, y: 390 },
+      Y: { x: 406, y: 378 }, Z: { x: 440, y: 378 }, '@': { x: 406, y: 412 }, '#': { x: 440, y: 412 }
+    };
+
+    const SVG_BONUS_COORDS = {
+      WA:  { x: 152, y: 203 }, NT:  { x: 268, y: 136 }, QLD: { x: 396, y: 163 },
+      SA:  { x: 292, y: 256 }, NSW: { x: 414, y: 286 }, VIC: { x: 332, y: 373 },
+      TAS: { x: 472, y: 395 }
+    };
+
+    /* =========================================================================
+       3. THEME MANAGEMENT
+       ========================================================================= */
+    function isDarkMode() {
+      return document.documentElement.getAttribute('data-theme') === 'dark';
+    }
+
+    function toggleTheme() {
+      const next = isDarkMode() ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem(LS_KEYS.THEME, next); } catch (e) {}
+      renderApp();
+      showToast(next === 'dark' ? '🌙 다크 모드로 전환했습니다.' : '☀️ 라이트 모드로 전환했습니다.');
+    }
+
+    function getThemeToggleButtonHTML() {
+      const dark = isDarkMode();
+      return `
+        <button onclick="toggleTheme()"
+          class="w-9 h-9 rounded-xl bg-outback-card border border-outback-border hover:bg-[#F2E8D5] text-sm flex items-center justify-center transition"
+          title="${dark ? '라이트 모드로 전환' : '다크 모드로 전환'}" aria-label="테마 전환">
+          ${dark ? '☀️' : '🌙'}
+        </button>
+      `;
+    }
+
+    /* =========================================================================
+       4. FIREBASE REALTIME DATABASE ENGINE
+       ========================================================================= */
+    let fbApp = null;
+    let rtdb = null;
+    let isConnected = false;
+    let activeConfig = DEFAULT_FIREBASE_CONFIG;
+    let isCustomConfig = false;
+    let activeListeners = [];
+    let currentRoomRef = null;
+    let currentRoomCb = null;
+
+    function resolveFirebaseConfig() {
+      try {
+        const saved = localStorage.getItem(LS_KEYS.CUSTOM_FB_CONFIG);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.apiKey && parsed.databaseURL) {
+            isCustomConfig = true;
+            return parsed;
+          }
+        }
+      } catch (e) {}
+      isCustomConfig = false;
+      return DEFAULT_FIREBASE_CONFIG;
+    }
+
+    function detachAllListeners() {
+      activeListeners.forEach(({ ref, cb }) => {
+        try { ref.off('value', cb); } catch (e) {}
+      });
+      activeListeners = [];
+      detachCurrentRoomListener();
+    }
+
+    function detachCurrentRoomListener() {
+      if (currentRoomRef && currentRoomCb) {
+        try { currentRoomRef.off('value', currentRoomCb); } catch (e) {}
+      }
+      currentRoomRef = null;
+      currentRoomCb = null;
+    }
+
+    function handleDbError(err, context = '') {
+      console.error('RTDB Error:', context, err);
+      const code = (err && (err.code || err.message || '')).toString().toUpperCase();
+      if (code.includes('PERMISSION_DENIED')) {
+        showToast('🔒 Firebase 보안 규칙 권한이 거부되었습니다. 콘솔의 규칙(Rules)을 확인해 주세요.');
+      } else {
+        showToast(`⚠️ DB 오류${context ? ` (${context})` : ''}: 연결 상태를 확인해 주세요.`);
+      }
+    }
+
+    async function initFirebase() {
+      detachAllListeners();
+      if (fbApp) {
+        try { await fbApp.delete(); } catch (e) {}
+        fbApp = null;
+      }
+      rtdb = null;
+      isConnected = false;
+
+      activeConfig = resolveFirebaseConfig();
+
+      if (typeof firebase === 'undefined') {
+        loadLocalFallbackData();
+        renderApp();
+        return;
+      }
+
+      try {
+        fbApp = firebase.initializeApp(activeConfig, 'boomerang_' + Date.now());
+        rtdb = fbApp.database();
+
+        // Monitor real-time connection state (.info/connected)
+        const connRef = rtdb.ref('.info/connected');
+        const connCb = (snap) => {
+          isConnected = !!snap.val();
+          renderApp();
+        };
+        connRef.on('value', connCb);
+        activeListeners.push({ ref: connRef, cb: connCb });
+
+        // 1. Subscribe Fixed Members Roster
+        const membersRef = rtdb.ref(`${DB_ROOT}/members`);
+        const membersCb = (snap) => {
+          const val = snap.val() || {};
+          const list = Object.values(val).filter(Boolean).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          appState.members = list;
+          syncSelectedMember();
+          renderApp();
+        };
+        membersRef.on('value', membersCb, (err) => handleDbError(err, '멤버 목록'));
+        activeListeners.push({ ref: membersRef, cb: membersCb });
+
+        // 2. Subscribe All-Time Matches
+        const matchesRef = rtdb.ref(`${DB_ROOT}/matches`);
+        const matchesCb = (snap) => {
+          const val = snap.val() || {};
+          const list = Object.values(val).filter(Boolean).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+          appState.matches = list;
+          renderApp();
+        };
+        matchesRef.on('value', matchesCb, (err) => handleDbError(err, '전적 목록'));
+        activeListeners.push({ ref: matchesRef, cb: matchesCb });
+
+        // 3. Subscribe Active Rooms
+        const roomsRef = rtdb.ref(`${DB_ROOT}/rooms`);
+        const roomsCb = (snap) => {
+          const val = snap.val() || {};
+          const cutoff = Date.now() - 1000 * 60 * 60 * 24;
+          const list = Object.values(val)
+            .filter(r => r && (r.updatedAt || r.createdAt || 0) > cutoff)
+            .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+          appState.activeRooms = list;
+          renderApp();
+        };
+        roomsRef.on('value', roomsCb, (err) => handleDbError(err, '방 목록'));
+        activeListeners.push({ ref: roomsRef, cb: roomsCb });
+
+      } catch (err) {
+        console.error('Firebase init failed:', err);
+        loadLocalFallbackData();
+        renderApp();
+      }
+    }
+
+    function syncSelectedMember() {
+      const list = appState.members;
+      if (!appState.selectedMemberId) {
+        const lastId = localStorage.getItem(LS_KEYS.LAST_MEMBER);
+        if (lastId && list.some(m => m.id === lastId)) appState.selectedMemberId = lastId;
+        else if (list.length > 0) appState.selectedMemberId = list[0].id;
+      } else if (!list.some(m => m.id === appState.selectedMemberId)) {
+        appState.selectedMemberId = list.length > 0 ? list[0].id : '';
+      }
+    }
+
+    function loadLocalFallbackData() {
+      try {
+        appState.members = JSON.parse(localStorage.getItem(LS_KEYS.LOCAL_MEMBERS) || '[]');
+        appState.matches = JSON.parse(localStorage.getItem(LS_KEYS.LOCAL_MATCHES) || '[]');
+      } catch (e) {
+        appState.members = [];
+        appState.matches = [];
+      }
+      if (appState.members.length === 0) {
+        appState.members = [{ id: 'm_default_1', name: '나 (기본)', createdAt: Date.now() }];
+        saveLocalMembers();
+      }
+      syncSelectedMember();
+    }
+
+    function saveLocalMembers() {
+      try { localStorage.setItem(LS_KEYS.LOCAL_MEMBERS, JSON.stringify(appState.members)); } catch (e) {}
+    }
+
+    function saveLocalMatches() {
+      try { localStorage.setItem(LS_KEYS.LOCAL_MATCHES, JSON.stringify(appState.matches)); } catch (e) {}
+    }
+
+    /* =========================================================================
+       5. APPLICATION STATE
+       ========================================================================= */
+    const appState = {
+      view: 'lobby',          // 'lobby' | 'room' | 'stats_only'
+      mode: 'online',         // 'online' | 'local'
+      roomCode: '',
+      selectedMemberId: '',
+      peekingUid: null,       // non-null when peeking another player
+      mobileTab: 'map',       // 'map' | 'sheet' | 'rank' | 'stats'
+      statsSort: 'winRate',
+      expandedMatchId: null,
+      members: [],
+      matches: [],
+      activeRooms: [],
+      roomData: null,
+      lastSeenEventId: null,
+      lobbyCodeInput: ''
+    };
+
+    function getSelectedMember() {
+      return appState.members.find(m => m.id === appState.selectedMemberId) || null;
+    }
+
+    function createEmptyPlayer(memberId, name) {
+      const visited = {};
+      REGIONS.forEach(r => r.sites.forEach(s => { visited[s] = false; }));
+      return {
+        uid: memberId,
+        name,
+        joinedAt: Date.now(),
+        visited,
+        manualBonusOverrides: {},
+        rounds: {
+          throwCatch: [null, null, null, null],
+          collections: [null, null, null, null],
+          animals: [null, null, null, null],
+          activities: [null, null, null, null]
+        },
+        roundDone: [false, false, false, false]
+      };
+    }
+
+    function normalizePlayer(p) {
+      if (!p) return null;
+      const visited = p.visited || {};
+      const rounds = p.rounds || {};
+      const normArr = (arr) => [0, 1, 2, 3].map(i => (arr && arr[i] !== undefined ? arr[i] : null));
+      return {
+        ...p,
+        visited,
+        manualBonusOverrides: p.manualBonusOverrides || {},
+        rounds: {
+          throwCatch: normArr(rounds.throwCatch),
+          collections: normArr(rounds.collections),
+          animals: normArr(rounds.animals),
+          activities: normArr(rounds.activities)
+        },
+        roundDone: [0, 1, 2, 3].map(i => !!(p.roundDone && p.roundDone[i]))
+      };
+    }
+
+    function createInitialRoomData(code, hostMember) {
+      const now = Date.now();
+      return {
+        code,
+        hostUid: hostMember.id,
+        currentRound: 1,
+        createdAt: now,
+        updatedAt: now,
+        savedMatchId: null,
+        bonuses: {},
+        players: {
+          [hostMember.id]: createEmptyPlayer(hostMember.id, hostMember.name)
+        },
+        lastEvent: null
+      };
+    }
+
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
+      return code;
+    }
+
+    function formatRelativeTime(ts) {
+      if (!ts) return '';
+      const diff = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+      if (diff < 1) return '방금 전';
+      if (diff < 60) return `${diff}분 전`;
+      const hrs = Math.floor(diff / 60);
+      return `${hrs}시간 전`;
+    }
+
+    /* =========================================================================
+       6. FIXED MEMBER ROSTER CRUD
+       ========================================================================= */
+    function selectMember(memberId) {
+      appState.selectedMemberId = memberId;
+      try { localStorage.setItem(LS_KEYS.LAST_MEMBER, memberId); } catch (e) {}
+      renderApp();
+    }
+
+    function openAddMemberModal() {
+      openModal(
+        '👤 새 고정 멤버 등록',
+        `
+          <div class="space-y-3">
+            <p class="text-xs text-outback-muted">실명이나 모임 별명을 등록하면 모든 기기에서 선택해 통산 전적을 쌓을 수 있습니다.</p>
+            <input id="newMemberNameInput" type="text" maxlength="12" placeholder="예: 김민수, 지영"
+              class="w-full h-12 px-4 rounded-xl bg-[#FAF5E8] border-2 border-outback-border focus:border-outback-terracotta focus:outline-none font-bold text-outback-text" />
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">취소</button>
+          <button onclick="submitAddMember()" class="px-5 py-2 rounded-xl bg-outback-terracotta text-white text-sm font-bold">등록하기</button>
+        `
+      );
+      setTimeout(() => { const el = document.getElementById('newMemberNameInput'); if (el) el.focus(); }, 50);
+    }
+
+    async function submitAddMember() {
+      const input = document.getElementById('newMemberNameInput');
+      const name = (input ? input.value : '').trim();
+      if (!name) return showToast('이름을 입력해 주세요!');
+      if (appState.members.some(m => m.name === name)) return showToast('이미 등록된 이름입니다.');
+
+      const id = 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      const memberObj = { id, name, createdAt: Date.now() };
+
+      if (rtdb && isConnected) {
+        try {
+          await rtdb.ref(`${DB_ROOT}/members/${id}`).set(memberObj);
+          selectMember(id);
+          closeModal();
+          showToast(`👤 ${name}님이 고정 멤버로 등록되었습니다!`);
+        } catch (err) {
+          handleDbError(err, '멤버 등록');
+        }
+      } else {
+        appState.members.push(memberObj);
+        saveLocalMembers();
+        selectMember(id);
+        closeModal();
+        showToast(`👤 ${name}님이 로컬 명단에 등록되었습니다!`);
+      }
+    }
+
+    function openManageMembersModal() {
+      openModal(
+        '⚙️ 고정 멤버 관리',
+        `
+          <div class="space-y-2.5">
+            <p class="text-xs text-outback-muted">멤버 이름을 수정하거나 삭제할 수 있습니다. (삭제해도 기존 경기 기록의 이름은 유지됩니다)</p>
+            ${appState.members.length === 0 ? `<div class="text-center py-6 text-sm text-outback-muted">등록된 멤버가 없습니다.</div>` : ''}
+            ${appState.members.map(m => `
+              <div class="flex items-center justify-between gap-2 bg-[#FAF5E8] border border-outback-border rounded-xl px-3.5 py-2.5">
+                <span class="font-bold text-sm text-outback-text">${escapeHtml(m.name)}</span>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="openEditMemberModal('${m.id}')" class="px-2.5 py-1.5 rounded-lg bg-white border border-outback-border text-xs font-bold hover:bg-[#F2E8D5]">수정</button>
+                  <button onclick="confirmDeleteMember('${m.id}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-600 text-xs font-bold hover:bg-red-100">삭제</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `,
+        `
+          <button onclick="openAddMemberModal()" class="px-4 py-2 rounded-xl bg-outback-terracotta text-white text-sm font-bold mr-auto">+ 새 멤버</button>
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-outback-text text-white text-sm font-bold">닫기</button>
+        `
+      );
+    }
+
+    function openEditMemberModal(memberId) {
+      const m = appState.members.find(x => x.id === memberId);
+      if (!m) return;
+      openModal(
+        '✏️ 멤버 이름 수정',
+        `<input id="editMemberNameInput" type="text" maxlength="12" value="${escapeHtml(m.name)}"
+          class="w-full h-12 px-4 rounded-xl bg-[#FAF5E8] border-2 border-outback-border focus:border-outback-terracotta focus:outline-none font-bold text-outback-text" />`,
+        `
+          <button onclick="openManageMembersModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">뒤로</button>
+          <button onclick="submitEditMember('${memberId}')" class="px-5 py-2 rounded-xl bg-outback-terracotta text-white text-sm font-bold">저장</button>
+        `
+      );
+    }
+
+    async function submitEditMember(memberId) {
+      const input = document.getElementById('editMemberNameInput');
+      const name = (input ? input.value : '').trim();
+      if (!name) return showToast('이름을 입력해 주세요!');
+      if (rtdb && isConnected) {
+        try {
+          await rtdb.ref(`${DB_ROOT}/members/${memberId}`).update({ name });
+          showToast('멤버 이름이 수정되었습니다.');
+          openManageMembersModal();
+        } catch (err) {
+          handleDbError(err, '멤버 수정');
+        }
+      } else {
+        const m = appState.members.find(x => x.id === memberId);
+        if (m) m.name = name;
+        saveLocalMembers();
+        renderApp();
+        openManageMembersModal();
+      }
+    }
+
+    function confirmDeleteMember(memberId) {
+      const m = appState.members.find(x => x.id === memberId);
+      if (!m) return;
+      openModal(
+        '🗑️ 멤버 삭제',
+        `<p class="text-sm text-outback-text"><strong>${escapeHtml(m.name)}</strong>님을 고정 멤버 명단에서 삭제할까요?</p>`,
+        `
+          <button onclick="openManageMembersModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">취소</button>
+          <button onclick="executeDeleteMember('${memberId}')" class="px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-bold">삭제</button>
+        `
+      );
+    }
+
+    async function executeDeleteMember(memberId) {
+      if (rtdb && isConnected) {
+        try {
+          await rtdb.ref(`${DB_ROOT}/members/${memberId}`).remove();
+          showToast('멤버가 삭제되었습니다.');
+          openManageMembersModal();
+        } catch (err) {
+          handleDbError(err, '멤버 삭제');
+        }
+      } else {
+        appState.members = appState.members.filter(x => x.id !== memberId);
+        saveLocalMembers();
+        syncSelectedMember();
+        renderApp();
+        openManageMembersModal();
+      }
+    }
+
+    /* =========================================================================
+       7. SCORE & REGIONAL BONUS CALCULATION
+       ========================================================================= */
+    function sumArray(arr) {
+      return (arr || []).reduce((acc, v) => acc + (Number(v) || 0), 0);
+    }
+
+    function getPlayerRegionBonusStatus(player, regionId, roomData) {
+      const override = player.manualBonusOverrides && player.manualBonusOverrides[regionId];
+      if (override === 'claimed') return { state: 'claimed', points: 3, label: '★ +3 (수동)', isManual: true };
+      if (override === 'locked')  return { state: 'locked',  points: 0, label: '✕ 선점됨', isManual: true };
+
+      const rb = roomData && roomData.bonuses ? roomData.bonuses[regionId] : null;
+      const claimers = rb && rb.claimers ? Object.values(rb.claimers) : [];
+      if (!rb || claimers.length === 0) {
+        return { state: 'open', points: 0, label: '☆ +3', isManual: false };
+      }
+
+      const iClaimed = claimers.some(c => c.uid === player.uid);
+      if (iClaimed) {
+        const isShared = claimers.length > 1;
+        return {
+          state: 'claimed',
+          points: 3,
+          label: isShared ? `★ +3 공동(R${rb.round})` : `★ +3 (R${rb.round})`,
+          round: rb.round,
+          isManual: false
+        };
+      }
+
+      const claimerNames = claimers.map(c => c.name).join(', ');
+      if ((roomData.currentRound || 1) === rb.round) {
+        return {
+          state: 'shared_open',
+          points: 0,
+          label: `☆ R${rb.round} 공동가능`,
+          claimerNames,
+          round: rb.round,
+          isManual: false
+        };
+      }
+      return {
+        state: 'locked',
+        points: 0,
+        label: `✕ 선점됨 (R${rb.round})`,
+        claimerNames,
+        round: rb.round,
+        isManual: false
+      };
+    }
+
+    function calculatePlayerScores(rawPlayer, roomData) {
+      const player = normalizePlayer(rawPlayer);
+      const throwCatch = sumArray(player.rounds.throwCatch);
+      const collections = sumArray(player.rounds.collections);
+      const animals = sumArray(player.rounds.animals);
+      const activities = (player.rounds.activities || []).reduce((acc, a) => acc + (a ? (Number(a.score) || 0) : 0), 0);
+
+      let visits = 0;
+      Object.values(player.visited || {}).forEach(v => { if (v) visits += 1; });
+
+      let bonuses = 0;
+      REGIONS.forEach(r => { bonuses += getPlayerRegionBonusStatus(player, r.id, roomData).points; });
+
+      const mapTotal = visits + bonuses;
+      const grandTotal = throwCatch + collections + animals + activities + mapTotal;
+      return { throwCatch, collections, animals, activities, visits, bonuses, mapTotal, grandTotal };
+    }
+
+    function getSortedPlayers(roomData) {
+      if (!roomData || !roomData.players) return [];
+      return Object.values(roomData.players)
+        .filter(Boolean)
+        .map(raw => {
+          const player = normalizePlayer(raw);
+          return { player, scores: calculatePlayerScores(player, roomData) };
+        })
+        .sort((a, b) => {
+          if (b.scores.grandTotal !== a.scores.grandTotal) return b.scores.grandTotal - a.scores.grandTotal;
+          if (b.scores.throwCatch !== a.scores.throwCatch) return b.scores.throwCatch - a.scores.throwCatch;
+          return (a.player.joinedAt || 0) - (b.player.joinedAt || 0);
+        });
+    }
+
+    /* =========================================================================
+       8. ROOM ACTIONS (CREATE / JOIN / DELETE / LOCAL / SYNC)
+       ========================================================================= */
+    async function createRoom() {
+      const member = getSelectedMember();
+      if (!member) {
+        showToast('먼저 고정 멤버를 선택하거나 등록해 주세요!');
+        openAddMemberModal();
+        return;
+      }
+      if (!rtdb || !isConnected) {
+        showToast('오프라인 상태이므로 로컬 모드로 시작합니다.');
+        startLocalMode();
+        return;
+      }
+
+      const code = generateRoomCode();
+      const newRoom = createInitialRoomData(code, member);
+      try {
+        await rtdb.ref(`${DB_ROOT}/rooms/${code}`).set(newRoom);
+        enterOnlineRoom(code);
+        showToast(`🎉 방 [${code}]이 생성되었습니다!`);
+      } catch (err) {
+        handleDbError(err, '방 생성');
+      }
+    }
+
+    async function joinRoomByCode(explicitCode) {
+      const member = getSelectedMember();
+      if (!member) {
+        showToast('먼저 본인 이름을 선택하거나 등록해 주세요!');
+        openAddMemberModal();
+        return;
+      }
+      const codeInput = document.getElementById('lobbyRoomCode');
+      const code = (explicitCode || (codeInput ? codeInput.value : '')).trim().toUpperCase();
+      if (code.length < 4) {
+        showToast('4자리 방 코드를 입력해 주세요!');
+        if (codeInput) codeInput.focus();
+        return;
+      }
+      if (!rtdb || !isConnected) {
+        showToast('실시간 방 입장은 온라인 연결이 필요합니다.');
+        return;
+      }
+
+      try {
+        const ref = rtdb.ref(`${DB_ROOT}/rooms/${code}`);
+        const snap = await ref.once('value');
+        if (!snap.exists()) {
+          showToast(`방 코드 [${code}]를 찾을 수 없습니다.`);
+          return;
+        }
+        const data = snap.val();
+        if (!data.players || !data.players[member.id]) {
+          await ref.update({
+            [`players/${member.id}`]: createEmptyPlayer(member.id, member.name),
+            updatedAt: Date.now(),
+            lastEvent: {
+              id: 'ev_' + Date.now(),
+              message: `👋 ${member.name}님이 방에 입장했습니다!`,
+              timestamp: Date.now()
+            }
+          });
+        } else if (data.players[member.id].name !== member.name) {
+          await ref.update({
+            [`players/${member.id}/name`]: member.name,
+            updatedAt: Date.now()
+          });
+        }
+        enterOnlineRoom(code);
+        showToast(`방 [${code}]에 입장했습니다!`);
+      } catch (err) {
+        handleDbError(err, '방 입장');
+      }
+    }
+
+    function confirmDeleteRoom(code, event) {
+      if (event) event.stopPropagation();
+      openModal(
+        '🗑️ 방 삭제',
+        `<p class="text-sm text-outback-text">진행 중인 방 <strong>[${code}]</strong>을 삭제할까요? (이미 저장된 통산 전적은 유지됩니다)</p>`,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">취소</button>
+          <button onclick="executeDeleteRoom('${code}')" class="px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-bold">삭제하기</button>
+        `
+      );
+    }
+
+    async function executeDeleteRoom(code) {
+      if (!rtdb) return;
+      try {
+        await rtdb.ref(`${DB_ROOT}/rooms/${code}`).remove();
+        closeModal();
+        showToast(`방 [${code}]이 삭제되었습니다.`);
+      } catch (err) {
+        handleDbError(err, '방 삭제');
+      }
+    }
+
+    function enterOnlineRoom(code) {
+      appState.view = 'room';
+      appState.mode = 'online';
+      appState.roomCode = code;
+      appState.peekingUid = null;
+      appState.mobileTab = 'map';
+
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', code);
+        window.history.replaceState({}, '', url.toString());
+      } catch (e) {}
+
+      detachCurrentRoomListener();
+      currentRoomRef = rtdb.ref(`${DB_ROOT}/rooms/${code}`);
+      currentRoomCb = (snap) => {
+        if (!snap.exists()) {
+          showToast('방이 종료되었거나 삭제되었습니다.');
+          leaveRoom();
+          return;
+        }
+        const data = snap.val();
+        if (data.lastEvent && data.lastEvent.id && data.lastEvent.id !== appState.lastSeenEventId) {
+          if (appState.lastSeenEventId !== null) showToast(data.lastEvent.message);
+          appState.lastSeenEventId = data.lastEvent.id;
+        }
+        appState.roomData = data;
+        renderApp();
+      };
+      currentRoomRef.on('value', currentRoomCb, (err) => handleDbError(err, '실시간 방 동기화'));
+    }
+
+    function startLocalMode() {
+      const member = getSelectedMember() || { id: 'local_1', name: '나 (로컬)' };
+      appState.view = 'room';
+      appState.mode = 'local';
+      appState.roomCode = 'LOCAL';
+      appState.peekingUid = null;
+      appState.mobileTab = 'map';
+      appState.roomData = createInitialRoomData('LOCAL', member);
+      renderApp();
+      showToast('혼자 기록(로컬 모드)을 시작합니다.');
+    }
+
+    function leaveRoom() {
+      detachCurrentRoomListener();
+      appState.view = 'lobby';
+      appState.roomCode = '';
+      appState.roomData = null;
+      appState.peekingUid = null;
+      appState.lastSeenEventId = null;
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('room');
+        window.history.replaceState({}, '', url.toString());
+      } catch (e) {}
+      renderApp();
+    }
+
+    // RTDB multi-path update helper (uses '/' paths)
+    async function syncRoomUpdates(updatePayload) {
+      updatePayload.updatedAt = Date.now();
+      if (appState.mode === 'local') {
+        Object.entries(updatePayload).forEach(([path, val]) => {
+          const keys = path.split('/');
+          let target = appState.roomData;
+          for (let i = 0; i < keys.length - 1; i++) {
+            if (!target[keys[i]]) target[keys[i]] = {};
+            target = target[keys[i]];
+          }
+          if (val === null) delete target[keys[keys.length - 1]];
+          else target[keys[keys.length - 1]] = val;
+        });
+        if (updatePayload.lastEvent && updatePayload.lastEvent.message) {
+          showToast(updatePayload.lastEvent.message);
+        }
+        renderApp();
+        return;
+      }
+
+      if (!rtdb || !appState.roomCode) return;
+      try {
+        await rtdb.ref(`${DB_ROOT}/rooms/${appState.roomCode}`).update(updatePayload);
+      } catch (err) {
+        handleDbError(err, '점수 저장');
+      }
+    }
+
+    /* =========================================================================
+       9. GAMEPLAY MUTATIONS & MATCH SAVING
+       ========================================================================= */
+    async function toggleSite(site) {
+      const room = appState.roomData;
+      const myId = appState.selectedMemberId;
+      if (!room || !room.players || !room.players[myId]) return;
+
+      const me = normalizePlayer(room.players[myId]);
+      const nextVisited = !me.visited[site];
+      const updatedVisited = { ...me.visited, [site]: nextVisited };
+      const updates = { [`players/${myId}/visited/${site}`]: nextVisited };
+
+      const region = REGIONS.find(r => r.sites.includes(site));
+      if (region && appState.mode === 'online') {
+        const allFourChecked = region.sites.every(s => updatedVisited[s]);
+        const rb = (room.bonuses || {})[region.id] || null;
+        const claimersObj = (rb && rb.claimers) ? { ...rb.claimers } : {};
+        const claimersArr = Object.values(claimersObj);
+        const curRound = room.currentRound || 1;
+
+        if (allFourChecked) {
+          if (claimersArr.length === 0) {
+            updates[`bonuses/${region.id}`] = {
+              round: curRound,
+              claimers: { [me.uid]: { uid: me.uid, name: me.name } }
+            };
+            updates.lastEvent = {
+              id: 'ev_' + Date.now(),
+              message: `🎉 ${me.name}님이 ${region.name}(${region.short}) 보너스(+3)를 선점했습니다!`,
+              timestamp: Date.now()
+            };
+          } else if (rb.round === curRound) {
+            if (!claimersObj[me.uid]) {
+              updates[`bonuses/${region.id}/claimers/${me.uid}`] = { uid: me.uid, name: me.name };
+              updates.lastEvent = {
+                id: 'ev_' + Date.now(),
+                message: `🤝 ${me.name}님이 ${region.name}(${region.short}) 보너스(+3)를 공동 선점했습니다!`,
+                timestamp: Date.now()
+              };
+            }
+          } else {
+            const names = claimersArr.map(c => c.name).join(', ');
+            showToast(`이미 R${rb.round}에 ${names}님이 선점한 지역입니다 (0점).`);
+          }
+        } else {
+          if (claimersObj[me.uid]) {
+            delete claimersObj[me.uid];
+            if (Object.keys(claimersObj).length === 0) {
+              updates[`bonuses/${region.id}`] = null;
+            } else {
+              updates[`bonuses/${region.id}/claimers/${me.uid}`] = null;
+            }
+          }
+        }
+      }
+      await syncRoomUpdates(updates);
+    }
+
+    async function handleRegionBonusClick(regionId) {
+      if (appState.mode === 'local') {
+        // Solo/local mode: instant 3-state toggle (미획득 -> +3 획득 -> ✕ 선점됨)
+        const me = normalizePlayer(appState.roomData.players[appState.selectedMemberId]);
+        const cur = me.manualBonusOverrides[regionId] || null;
+        const next = cur === null ? 'claimed' : (cur === 'claimed' ? 'locked' : null);
+        await syncRoomUpdates({ [`players/${me.uid}/manualBonusOverrides/${regionId}`]: next });
+        return;
+      }
+      openManualBonusModal(regionId);
+    }
+
+    function openManualBonusModal(regionId) {
+      const room = appState.roomData;
+      const me = normalizePlayer(room.players[appState.selectedMemberId]);
+      const region = REGIONS.find(r => r.id === regionId);
+      const status = getPlayerRegionBonusStatus(me, regionId, room);
+
+      openModal(
+        `⭐ ${region.name} 보너스 설정`,
+        `
+          <div class="space-y-3 text-sm">
+            <p class="text-outback-muted">멀티플레이어에서는 4곳을 모두 체크하면 자동 판정됩니다. 필요시 수동 보정할 수 있습니다.</p>
+            <div class="bg-[#FAF5E8] border border-outback-border rounded-xl p-3">
+              <div class="text-xs text-outback-muted">현재 상태</div>
+              <div class="font-bold text-base text-outback-text mt-0.5">${status.label}</div>
+            </div>
+            <div class="grid grid-cols-1 gap-2">
+              <button onclick="setManualBonus('${regionId}', 'claimed')" class="w-full py-3 px-4 rounded-xl bg-outback-gold/25 border-2 border-outback-gold font-bold text-left flex justify-between">
+                <span>★ +3 보너스 수동 획득</span><span class="text-xs font-extrabold">+3점</span>
+              </button>
+              <button onclick="setManualBonus('${regionId}', 'locked')" class="w-full py-3 px-4 rounded-xl bg-gray-100 border-2 border-gray-300 font-bold text-gray-600 text-left flex justify-between">
+                <span>✕ 선점됨(0점)으로 수동 잠금</span><span class="text-xs font-extrabold">0점</span>
+              </button>
+              <button onclick="setManualBonus('${regionId}', null)" class="w-full py-3 px-4 rounded-xl bg-white border-2 border-outback-border font-bold text-outback-muted text-left flex justify-between">
+                <span>🔄 자동 판정으로 되돌리기</span><span class="text-xs">기본값</span>
+              </button>
+            </div>
+          </div>
+        `,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">닫기</button>`
+      );
+    }
+
+    async function setManualBonus(regionId, mode) {
+      await syncRoomUpdates({ [`players/${appState.selectedMemberId}/manualBonusOverrides/${regionId}`]: mode });
+      closeModal();
+      showToast('보너스 상태가 반영되었습니다.');
+    }
+
+    async function setCurrentRound(r) {
+      await syncRoomUpdates({ currentRound: r });
+    }
+
+    async function toggleMyRoundDone() {
+      const room = appState.roomData;
+      const myId = appState.selectedMemberId;
+      const me = normalizePlayer(room.players[myId]);
+      const idx = (room.currentRound || 1) - 1;
+      const updated = [...me.roundDone];
+      updated[idx] = !updated[idx];
+      await syncRoomUpdates({ [`players/${myId}/roundDone`]: updated });
+    }
+
+    async function updateRoundScore(category, roundIdx, rawVal) {
+      const myId = appState.selectedMemberId;
+      const val = (rawVal === '' || rawVal === null) ? null : Math.max(0, Math.min(99, parseInt(rawVal, 10) || 0));
+      await syncRoomUpdates({ [`players/${myId}/rounds/${category}/${roundIdx}`]: val });
+    }
+
+    async function updateRoundActivity(roundIdx, activityObj) {
+      const myId = appState.selectedMemberId;
+      await syncRoomUpdates({ [`players/${myId}/rounds/activities/${roundIdx}`]: activityObj });
+    }
+
+    function startPeeking(uid) {
+      if (uid === appState.selectedMemberId) {
+        appState.peekingUid = null;
+        appState.mobileTab = 'map';
+      } else {
+        appState.peekingUid = uid;
+        appState.mobileTab = 'map';
+      }
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function stopPeeking() {
+      appState.peekingUid = null;
+      renderApp();
+    }
+
+    function confirmSaveMatch() {
+      const room = appState.roomData;
+      if (room.savedMatchId) return showToast('이미 통산 전적에 저장된 경기입니다!');
+      const ranked = getSortedPlayers(room);
+      const winner = ranked[0];
+      openModal(
+        '🏁 경기 종료 & 통산 전적 저장',
+        `
+          <div class="space-y-3 text-sm">
+            <p class="text-outback-text">현재 점수를 <strong>통산 전적 DB</strong>에 영구 저장할까요?</p>
+            <div class="bg-[#FAF5E8] border border-outback-border rounded-xl p-3 space-y-1.5">
+              ${ranked.map((r, i) => `
+                <div class="flex justify-between items-center">
+                  <span class="font-bold">${i === 0 ? '🏆 ' : `${i + 1}. `}${escapeHtml(r.player.name)}</span>
+                  <span class="font-extrabold text-outback-terracotta">${r.scores.grandTotal}점</span>
+                </div>
+              `).join('')}
+            </div>
+            <p class="text-xs text-outback-muted">* 중복 저장 방지가 적용됩니다. 우승자: <strong>${escapeHtml(winner?.player.name || '')}</strong></p>
+          </div>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">취소</button>
+          <button onclick="executeSaveMatch()" class="px-5 py-2 rounded-xl bg-outback-eucalyptus text-white text-sm font-bold">통산 전적 저장</button>
+        `
+      );
+    }
+
+    async function executeSaveMatch() {
+      const room = appState.roomData;
+      if (room.savedMatchId) { closeModal(); return; }
+      const ranked = getSortedPlayers(room);
+      const matchId = 'match_' + Date.now();
+      const matchRecord = {
+        id: matchId,
+        roomCode: room.code || appState.roomCode,
+        timestamp: Date.now(),
+        dateStr: new Date().toLocaleString('ko-KR', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+        winnerId: ranked[0]?.player.uid || '',
+        winnerName: ranked[0]?.player.name || '',
+        players: ranked.map((r, idx) => ({
+          memberId: r.player.uid,
+          name: r.player.name,
+          rank: idx + 1,
+          ...r.scores
+        }))
+      };
+
+      if (rtdb && isConnected) {
+        try {
+          await rtdb.ref(`${DB_ROOT}/matches/${matchId}`).set(matchRecord);
+        } catch (err) {
+          handleDbError(err, '전적 저장');
+          return;
+        }
+      } else {
+        appState.matches.unshift(matchRecord);
+        saveLocalMatches();
+      }
+
+      await syncRoomUpdates({
+        savedMatchId: matchId,
+        lastEvent: {
+          id: 'ev_' + Date.now(),
+          message: `🏁 경기가 종료되어 통산 전적에 저장되었습니다! (우승: ${matchRecord.winnerName})`,
+          timestamp: Date.now()
+        }
+      });
+      closeModal();
+    }
+
+    function confirmRematch() {
+      openModal(
+        '🔄 같은 멤버로 새 게임 (리매치)',
+        `
+          <p class="text-sm text-outback-text leading-relaxed">
+            현재 참여 중인 멤버 그대로 <strong>새 게임(R1)</strong>을 시작합니다.
+            ${!appState.roomData.savedMatchId ? '<br/><span class="text-xs text-outback-terracotta font-bold">※ 아직 현재 경기가 통산 전적에 저장되지 않았습니다. 저장이 필요하면 먼저 [경기 종료 & 통산 전적 저장]을 눌러주세요.</span>' : ''}
+          </p>
+        `,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">취소</button>
+          <button onclick="executeRematch()" class="px-5 py-2 rounded-xl bg-outback-terracotta text-white text-sm font-bold">새 게임 시작</button>
+        `
+      );
+    }
+
+    async function executeRematch() {
+      const room = appState.roomData;
+      const resetPlayers = {};
+      Object.values(room.players || {}).forEach(p => {
+        if (p) resetPlayers[p.uid] = createEmptyPlayer(p.uid, p.name);
+      });
+      await syncRoomUpdates({
+        currentRound: 1,
+        savedMatchId: null,
+        bonuses: null,
+        players: resetPlayers,
+        lastEvent: {
+          id: 'ev_' + Date.now(),
+          message: '🔄 같은 멤버로 새 게임(R1)이 시작되었습니다!',
+          timestamp: Date.now()
+        }
+      });
+      closeModal();
+    }
+
+    /* =========================================================================
+       10. LIFETIME STATS, HALL OF FAME & JSON BACKUP
+       ========================================================================= */
+    function computeLifetimeStats() {
+      const matches = appState.matches || [];
+      const memberMap = {};
+
+      appState.members.forEach(m => {
+        memberMap[m.id] = {
+          id: m.id, name: m.name, games: 0, wins: 0, totalScore: 0, bestScore: 0,
+          sumVisits: 0, sumBonuses: 0, sumThrow: 0, sumCol: 0, sumAni: 0, sumAct: 0,
+          recent: []
+        };
+      });
+
+      const records = {
+        bestTotal: null, bestVisits: null, bestBonuses: null,
+        bestThrow: null, bestCollections: null, bestAnimals: null, bestActivities: null
+      };
+
+      matches.forEach(match => {
+        (match.players || []).forEach(p => {
+          const key = p.memberId || p.name;
+          if (!memberMap[key]) {
+            memberMap[key] = {
+              id: key, name: p.name, games: 0, wins: 0, totalScore: 0, bestScore: 0,
+              sumVisits: 0, sumBonuses: 0, sumThrow: 0, sumCol: 0, sumAni: 0, sumAct: 0,
+              recent: []
+            };
+          }
+          const st = memberMap[key];
+          st.name = p.name;
+          st.games += 1;
+          if (p.rank === 1) st.wins += 1;
+          st.totalScore += (p.grandTotal || 0);
+          if ((p.grandTotal || 0) > st.bestScore) st.bestScore = p.grandTotal || 0;
+          st.sumVisits += (p.visits || 0);
+          st.sumBonuses += (p.bonuses || 0);
+          st.sumThrow += (p.throwCatch || 0);
+          st.sumCol += (p.collections || 0);
+          st.sumAni += (p.animals || 0);
+          st.sumAct += (p.activities || 0);
+          if (st.recent.length < 5) st.recent.push(`${p.rank}위`);
+
+          const checkRec = (field, val) => {
+            if (!records[field] || val > records[field].value) {
+              records[field] = { value: val, name: p.name, date: match.dateStr };
+            }
+          };
+          checkRec('bestTotal', p.grandTotal || 0);
+          checkRec('bestVisits', p.visits || 0);
+          checkRec('bestBonuses', p.bonuses || 0);
+          checkRec('bestThrow', p.throwCatch || 0);
+          checkRec('bestCollections', p.collections || 0);
+          checkRec('bestAnimals', p.animals || 0);
+          checkRec('bestActivities', p.activities || 0);
+        });
+      });
+
+      const list = Object.values(memberMap)
+        .filter(m => m.games > 0)
+        .map(m => ({
+          ...m,
+          winRate: Math.round((m.wins / m.games) * 100),
+          avgScore: +(m.totalScore / m.games).toFixed(1),
+          avgVisits: +(m.sumVisits / m.games).toFixed(1),
+          avgBonuses: +(m.sumBonuses / m.games).toFixed(1),
+          avgThrow: +(m.sumThrow / m.games).toFixed(1),
+          avgCol: +(m.sumCol / m.games).toFixed(1),
+          avgAni: +(m.sumAni / m.games).toFixed(1),
+          avgAct: +(m.sumAct / m.games).toFixed(1)
+        }));
+
+      const sortKey = appState.statsSort;
+      list.sort((a, b) => {
+        if (sortKey === 'winRate')   return b.winRate - a.winRate || b.wins - a.wins || b.avgScore - a.avgScore;
+        if (sortKey === 'avgScore')  return b.avgScore - a.avgScore || b.bestScore - a.bestScore;
+        if (sortKey === 'bestScore') return b.bestScore - a.bestScore || b.avgScore - a.avgScore;
+        if (sortKey === 'wins')      return b.wins - a.wins || b.winRate - a.winRate;
+        return 0;
+      });
+
+      return { list, records };
+    }
+
+    function setStatsSort(sortKey) { appState.statsSort = sortKey; renderApp(); }
+    function toggleMatchExpand(matchId) { appState.expandedMatchId = appState.expandedMatchId === matchId ? null : matchId; renderApp(); }
+
+    function confirmDeleteMatch(matchId) {
+      openModal(
+        '🗑️ 경기 기록 삭제',
+        `<p class="text-sm text-outback-text">이 경기 기록을 통산 전적에서 영구 삭제할까요?</p>`,
+        `
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">취소</button>
+          <button onclick="executeDeleteMatch('${matchId}')" class="px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-bold">삭제하기</button>
+        `
+      );
+    }
+
+    async function executeDeleteMatch(matchId) {
+      if (rtdb && isConnected) {
+        try {
+          await rtdb.ref(`${DB_ROOT}/matches/${matchId}`).remove();
+          showToast('경기 기록이 삭제되었습니다.');
+        } catch (err) {
+          handleDbError(err, '전적 삭제');
+        }
+      } else {
+        appState.matches = appState.matches.filter(m => m.id !== matchId);
+        saveLocalMatches();
+        renderApp();
+        showToast('경기 기록이 삭제되었습니다.');
+      }
+      closeModal();
+    }
+
+    function exportBackupJSON() {
+      const payload = { exportedAt: new Date().toISOString(), version: 3, members: appState.members, matches: appState.matches };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `boomerang_australia_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('💾 백업 JSON 파일이 다운로드되었습니다.');
+    }
+
+    function triggerImportJSON() {
+      const input = document.getElementById('importJsonInput');
+      if (input) input.click();
+    }
+
+    async function handleImportJSON(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        if (!Array.isArray(data.members) && !Array.isArray(data.matches)) {
+          return showToast('올바른 백업 JSON 형식이 아닙니다.');
+        }
+        const newMembers = data.members || [];
+        const newMatches = data.matches || [];
+
+        if (rtdb && isConnected) {
+          const updates = {};
+          newMembers.forEach(m => { if (m.id && m.name) updates[`members/${m.id}`] = m; });
+          newMatches.forEach(h => { if (h.id) updates[`matches/${h.id}`] = h; });
+          await rtdb.ref(DB_ROOT).update(updates);
+        } else {
+          const mMap = new Map(appState.members.map(m => [m.id, m]));
+          newMembers.forEach(m => { if (m.id && m.name) mMap.set(m.id, m); });
+          appState.members = Array.from(mMap.values());
+          saveLocalMembers();
+
+          const hMap = new Map(appState.matches.map(h => [h.id, h]));
+          newMatches.forEach(h => { if (h.id) hMap.set(h.id, h); });
+          appState.matches = Array.from(hMap.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+          saveLocalMatches();
+          renderApp();
+        }
+        showToast(`✅ 멤버 ${newMembers.length}명, 경기 ${newMatches.length}건을 불러왔습니다!`);
+      } catch (err) {
+        handleDbError(err, '백업 불러오기');
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    /* =========================================================================
+       11. FIREBASE SETTINGS MODAL
+       ========================================================================= */
+    function openFirebaseConfigModal() {
+      let currentCustom = '';
+      try { currentCustom = localStorage.getItem(LS_KEYS.CUSTOM_FB_CONFIG) || ''; } catch (e) {}
+
+      openModal(
+        '⚙️ Firebase 실시간 DB 설정',
+        `
+          <div class="space-y-3 text-xs sm:text-sm">
+            <div class="p-3 rounded-xl bg-[#FAF5E8] border border-outback-border space-y-1">
+              <div class="font-bold text-outback-text">
+                연결 상태: ${isConnected ? '☁️ 실시간 연동됨' : '📴 오프라인 / 로컬 모드'}
+              </div>
+              <div class="text-xs text-outback-muted">
+                프로젝트: <strong class="text-outback-text">${escapeHtml(activeConfig.projectId || '-')}</strong> · 경로: <code class="font-bold text-outback-terracotta">${DB_ROOT}/</code>
+              </div>
+              <div class="text-[11px] text-outback-muted">
+                설정 출처: ${isCustomConfig ? '사용자 커스텀 JSON' : '기본 내장 설정 (Speedrunner)'}
+              </div>
+            </div>
+            <p class="text-outback-muted leading-relaxed">
+              기본 프로젝트가 이미 내장되어 있어 별도 설정 없이 바로 사용할 수 있습니다. 다른 Firebase Realtime Database로 바꾸려면 아래에 JSON을 입력해 저장하세요.
+            </p>
+            <textarea id="fbConfigTextarea" rows="6" placeholder='{"apiKey":"...","databaseURL":"...","projectId":"..."}'
+              class="w-full p-3 rounded-xl bg-[#FAF5E8] border-2 border-outback-border focus:border-outback-teal focus:outline-none font-mono text-xs text-outback-text">${escapeHtml(currentCustom)}</textarea>
+          </div>
+        `,
+        `
+          <button onclick="resetFirebaseConfig()" class="px-3.5 py-2 rounded-xl bg-red-50 text-red-600 border border-red-200 text-xs sm:text-sm font-bold mr-auto">기본값 복원</button>
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">닫기</button>
+          <button onclick="saveFirebaseConfig()" class="px-5 py-2 rounded-xl bg-outback-teal text-white text-sm font-bold">저장 및 재연결</button>
+        `
+      );
+    }
+
+    async function saveFirebaseConfig() {
+      const raw = (document.getElementById('fbConfigTextarea')?.value || '').trim();
+      if (!raw) return showToast('JSON을 입력하거나 [기본값 복원]을 눌러주세요.');
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed.apiKey || !parsed.databaseURL) return showToast('apiKey와 databaseURL이 필요합니다.');
+        localStorage.setItem(LS_KEYS.CUSTOM_FB_CONFIG, JSON.stringify(parsed, null, 2));
+        closeModal();
+        showToast('커스텀 Firebase 설정으로 재연결합니다...');
+        await initFirebase();
+      } catch (e) {
+        showToast('올바른 JSON 형식이 아닙니다.');
+      }
+    }
+
+    async function resetFirebaseConfig() {
+      try { localStorage.removeItem(LS_KEYS.CUSTOM_FB_CONFIG); } catch (e) {}
+      closeModal();
+      showToast('기본 내장 Firebase 설정으로 복원했습니다.');
+      await initFirebase();
+    }
+
+    /* =========================================================================
+       12. RENDERING: LOBBY, ROOM & STATS VIEWS
+       ========================================================================= */
+    function getConnectionBadgeHTML() {
+      if (isConnected) {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-outback-eucalyptus/15 text-outback-eucalyptus"><span class="w-1.5 h-1.5 rounded-full bg-outback-eucalyptus animate-pulse"></span>☁️ 실시간 연동됨</span>`;
+      }
+      return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-outback-gold/25 text-outback-ochre">📴 오프라인/로컬 모드</span>`;
+    }
+
+    function renderApp() {
+      const root = document.getElementById('appRoot');
+      if (appState.view === 'lobby') {
+        root.innerHTML = buildLobbyHTML();
+        return;
+      }
+      if (appState.view === 'stats_only') {
+        root.innerHTML = buildStandaloneStatsHTML();
+        return;
+      }
+
+      const room = appState.roomData;
+      const myId = appState.selectedMemberId;
+      if (!room || !room.players || !room.players[myId]) {
+        root.innerHTML = `<div class="p-8 text-center text-outback-muted">방 데이터를 불러오는 중...</div>`;
+        return;
+      }
+
+      const isPeeking = !!(appState.peekingUid && room.players[appState.peekingUid]);
+      const viewPlayer = normalizePlayer(isPeeking ? room.players[appState.peekingUid] : room.players[myId]);
+      const me = normalizePlayer(room.players[myId]);
+      const viewScores = calculatePlayerScores(viewPlayer, room);
+      const myScores = calculatePlayerScores(me, room);
+      const curRound = room.currentRound || 1;
+      const isMyRoundDone = !!me.roundDone[curRound - 1];
+      const allPlayers = Object.values(room.players).filter(Boolean).map(normalizePlayer);
+      const doneCount = allPlayers.filter(p => p.roundDone[curRound - 1]).length;
+      const isFullWidthTab = appState.mobileTab === 'rank' || appState.mobileTab === 'stats';
+
+      root.innerHTML = `
+        <!-- ================= HEADER ================= -->
+        <header class="sticky top-0 z-30 bg-[#FAF5E8]/95 backdrop-blur-md border-b border-outback-border shadow-xs">
+          <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <button onclick="confirmLeaveRoom()" class="w-9 h-9 rounded-xl bg-outback-terracotta text-white flex items-center justify-center text-xl shadow-xs shrink-0" title="로비로 나가기">🪃</button>
+              <div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <h1 class="font-display text-lg sm:text-xl leading-none text-outback-text">부메랑: 호주</h1>
+                  ${appState.mode === 'online' ? getConnectionBadgeHTML() : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-outback-gold/25 text-outback-ochre">로컬 모드</span>`}
+                </div>
+                <div class="flex items-center gap-1.5 mt-0.5">
+                  ${appState.mode === 'online' ? `
+                    <button onclick="copyRoomCode()" class="text-xs font-extrabold text-outback-terracotta hover:underline">방 ${appState.roomCode} 📋</button>
+                    <span class="text-outback-border">|</span>
+                    <button onclick="copyInviteLink()" class="text-xs font-semibold text-outback-muted hover:text-outback-text">초대 링크 복사 🔗</button>
+                  ` : `<span class="text-xs text-outback-muted">${escapeHtml(me.name)} · 혼자 기록</span>`}
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 sm:gap-2">
+              <div class="flex items-center bg-outback-card border border-outback-border rounded-xl p-0.5">
+                ${[1, 2, 3, 4].map(r => `
+                  <button onclick="setCurrentRound(${r})"
+                    class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition ${
+                      curRound === r ? 'bg-outback-terracotta text-white shadow-xs' : 'text-outback-muted hover:text-outback-text'
+                    }">R${r}</button>
+                `).join('')}
+              </div>
+              <button onclick="openRulesModal()" class="w-9 h-9 sm:w-auto sm:px-2.5 rounded-xl bg-outback-card border border-outback-border hover:bg-[#F2E8D5] text-xs font-bold flex items-center justify-center gap-1" title="규칙">
+                <span>📖</span><span class="hidden md:inline">규칙</span>
+              </button>
+              ${getThemeToggleButtonHTML()}
+              <button onclick="openFirebaseConfigModal()" class="w-9 h-9 rounded-xl bg-outback-card border border-outback-border hover:bg-[#F2E8D5] text-sm flex items-center justify-center" title="Firebase 설정">⚙️</button>
+            </div>
+          </div>
+
+          <!-- Sub-bar -->
+          <div class="max-w-7xl mx-auto px-3 sm:px-6 pb-2.5 flex items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2 overflow-x-auto">
+              <span class="font-bold text-outback-text shrink-0">🎒 ${escapeHtml(me.name)}</span>
+              <span class="px-2 py-0.5 rounded-lg bg-outback-text text-[#FAF5E8] font-extrabold shrink-0">${myScores.grandTotal}점</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="hidden lg:flex items-center gap-1 bg-outback-card border border-outback-border rounded-xl p-0.5">
+                <button onclick="setMobileTab('map')" class="px-3 py-1 rounded-lg font-bold ${!isFullWidthTab ? 'bg-outback-text text-white' : 'text-outback-muted hover:text-outback-text'}">📝 점수판</button>
+                <button onclick="setMobileTab('rank')" class="px-3 py-1 rounded-lg font-bold ${appState.mobileTab === 'rank' ? 'bg-outback-gold text-[#2C241E]' : 'text-outback-muted hover:text-outback-text'}">🏆 실시간 순위 (${allPlayers.length})</button>
+                <button onclick="setMobileTab('stats')" class="px-3 py-1 rounded-lg font-bold ${appState.mobileTab === 'stats' ? 'bg-outback-teal text-white' : 'text-outback-muted hover:text-outback-text'}">📊 통산 전적</button>
+              </div>
+              <button onclick="toggleMyRoundDone()"
+                class="shrink-0 px-3 py-1.5 rounded-xl font-bold transition flex items-center gap-1.5 border ${
+                  isMyRoundDone
+                    ? 'bg-outback-eucalyptus text-white border-outback-eucalyptus'
+                    : 'bg-white text-outback-text border-outback-border hover:border-outback-eucalyptus'
+                }">
+                <span>${isMyRoundDone ? '✅' : '⬜'}</span>
+                <span>R${curRound} 완료 (${doneCount}/${allPlayers.length})</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Peeking Banner -->
+        ${isPeeking && !isFullWidthTab ? `
+          <div class="bg-outback-teal text-white px-4 py-2.5 shadow-sm">
+            <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-bold">
+              <span>👀 ${escapeHtml(viewPlayer.name)}님의 점수표 구경 중 (읽기 전용 · ${viewScores.grandTotal}점)</span>
+              <button onclick="stopPeeking()" class="px-3 py-1 rounded-lg bg-white text-[#2C241E] font-extrabold text-xs hover:brightness-95">
+                내 점수표로 돌아가기
+              </button>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- ================= MAIN WORKSPACE ================= -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 pb-safe lg:pb-8">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <section class="lg:col-span-5 ${appState.mobileTab === 'map' ? 'block' : 'hidden'} ${isFullWidthTab ? 'lg:hidden' : 'lg:block'}">
+              ${buildMapSectionHTML(viewPlayer, viewScores, room, isPeeking)}
+            </section>
+            <section class="lg:col-span-7 ${appState.mobileTab === 'sheet' ? 'block' : 'hidden'} ${isFullWidthTab ? 'lg:hidden' : 'lg:block'}">
+              ${buildScoreSheetHTML(viewPlayer, viewScores, curRound, isPeeking)}
+            </section>
+            <section class="lg:col-span-12 ${appState.mobileTab === 'rank' ? 'block' : 'hidden'}">
+              ${buildLeaderboardHTML(room)}
+            </section>
+            <section class="lg:col-span-12 ${appState.mobileTab === 'stats' ? 'block' : 'hidden'}">
+              ${buildStatsTabHTML()}
+            </section>
+          </div>
+        </main>
+
+        <!-- ================= MOBILE BOTTOM NAV ================= -->
+        <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-outback-card/95 backdrop-blur-md border-t border-outback-border shadow-lg">
+          <div class="grid grid-cols-4 h-16 max-w-lg mx-auto">
+            ${[
+              { id: 'map',   icon: '🗺️', label: '지도·보너스' },
+              { id: 'sheet', icon: '📝', label: '점수표' },
+              { id: 'rank',  icon: '🏆', label: '실시간 순위' },
+              { id: 'stats', icon: '📊', label: '통산 전적' }
+            ].map(t => `
+              <button onclick="setMobileTab('${t.id}')"
+                class="flex flex-col items-center justify-center gap-0.5 transition ${
+                  appState.mobileTab === t.id ? 'text-outback-terracotta font-extrabold' : 'text-outback-muted font-medium'
+                }">
+                <span class="text-xl leading-none">${t.icon}</span>
+                <span class="text-[11px]">${t.label}</span>
+              </button>
+            `).join('')}
+          </div>
+        </nav>
+      `;
+    }
+
+    function buildLobbyHTML() {
+      return `
+        <div class="flex-1 flex flex-col items-center justify-center p-4 sm:p-6">
+          <div class="w-full max-w-lg bg-outback-card border-2 border-outback-border rounded-3xl p-5 sm:p-7 shadow-xl space-y-5">
+            <!-- Top Bar -->
+            <div class="flex items-center justify-between gap-2">
+              ${getConnectionBadgeHTML()}
+              <div class="flex items-center gap-1.5">
+                <button onclick="openStandaloneStats()" class="px-3 py-1.5 rounded-xl bg-[#FAF5E8] border border-outback-border hover:bg-[#F2E8D5] text-xs font-bold text-outback-text">
+                  📊 통산 전적 (${appState.matches.length})
+                </button>
+                ${getThemeToggleButtonHTML()}
+                <button onclick="openFirebaseConfigModal()" class="w-9 h-9 rounded-xl bg-[#FAF5E8] border border-outback-border hover:bg-[#F2E8D5] text-sm flex items-center justify-center" title="Firebase 설정">⚙️</button>
+              </div>
+            </div>
+
+            <!-- Title -->
+            <div class="text-center">
+              <div class="w-14 h-14 mx-auto rounded-2xl bg-outback-terracotta text-white flex items-center justify-center text-3xl shadow-md mb-2">🪃</div>
+              <h1 class="font-display text-3xl text-outback-text">부메랑: 호주</h1>
+              <p class="text-xs text-outback-muted mt-0.5">고정 멤버 실시간 점수판 & 통산 전적 관리</p>
+            </div>
+
+            <!-- 1. Fixed Member Roster Selection -->
+            <div class="bg-[#FAF5E8] border border-outback-border rounded-2xl p-3.5">
+              <div class="flex items-center justify-between mb-2.5">
+                <span class="text-xs font-bold text-outback-muted">1. 본인 이름 선택 (고정 멤버)</span>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="openAddMemberModal()" class="text-xs font-extrabold text-outback-terracotta hover:underline">+ 새 멤버</button>
+                  <span class="text-outback-border">|</span>
+                  <button onclick="openManageMembersModal()" class="text-xs font-bold text-outback-muted hover:text-outback-text">관리</button>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                ${appState.members.length === 0 ? `
+                  <button onclick="openAddMemberModal()" class="w-full py-3 rounded-xl border-2 border-dashed border-outback-terracotta/50 text-outback-terracotta font-bold text-xs">
+                    + 첫 번째 멤버를 등록해 주세요
+                  </button>
+                ` : appState.members.map(m => {
+                  const selected = m.id === appState.selectedMemberId;
+                  return `
+                    <button onclick="selectMember('${m.id}')"
+                      class="min-h-[40px] px-3.5 py-1.5 rounded-xl text-sm font-bold border-2 transition ${
+                        selected
+                          ? 'bg-outback-terracotta text-white border-outback-terracotta shadow-xs'
+                          : 'bg-white text-outback-text border-outback-border hover:border-outback-terracotta/50'
+                      }">
+                      ${selected ? '✓ ' : ''}${escapeHtml(m.name)}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- 2. Room Entry Options -->
+            <div class="space-y-3">
+              <button onclick="createRoom()"
+                class="w-full h-12 rounded-xl bg-outback-terracotta hover:brightness-95 text-white font-bold text-base shadow-sm transition flex items-center justify-center gap-2">
+                <span>✨</span> 새 방 만들기
+              </button>
+
+              <div class="flex gap-2">
+                <input id="lobbyRoomCode" type="text" maxlength="4" placeholder="방 코드 4자리"
+                  value="${escapeHtml(appState.lobbyCodeInput)}"
+                  oninput="this.value = this.value.toUpperCase()"
+                  class="flex-1 h-12 px-4 rounded-xl bg-[#FAF5E8] border-2 ${appState.lobbyCodeInput ? 'border-outback-teal ring-2 ring-outback-teal/30' : 'border-outback-border'} focus:border-outback-teal focus:outline-none font-extrabold text-center tracking-widest text-base uppercase text-outback-text" />
+                <button onclick="joinRoomByCode()"
+                  class="px-5 h-12 rounded-xl bg-outback-teal hover:brightness-95 text-white font-bold text-sm shadow-sm shrink-0">
+                  코드 입장
+                </button>
+              </div>
+            </div>
+
+            <!-- 3. Active Rooms List -->
+            ${isConnected ? `
+              <div class="bg-[#FAF5E8] border border-outback-border rounded-2xl p-3.5">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-bold text-outback-muted">🚪 진행 중인 방 목록</span>
+                  <span class="text-[11px] font-bold text-outback-eucalyptus">${appState.activeRooms.length}개 열림</span>
+                </div>
+                ${appState.activeRooms.length === 0 ? `
+                  <p class="text-xs text-outback-muted text-center py-3">현재 열려 있는 방이 없습니다.</p>
+                ` : `
+                  <div class="space-y-2 max-h-48 overflow-y-auto">
+                    ${appState.activeRooms.map(r => {
+                      const pNames = Object.values(r.players || {}).filter(Boolean).map(p => p.name).join(', ');
+                      return `
+                        <div onclick="joinRoomByCode('${r.code}')"
+                          class="w-full p-2.5 rounded-xl bg-white border border-outback-border hover:border-outback-teal cursor-pointer flex items-center justify-between gap-2 transition">
+                          <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                              <span class="font-extrabold text-sm text-outback-terracotta">방 ${r.code}</span>
+                              <span class="text-[10px] px-1.5 py-0.5 rounded bg-[#F7EFE0] font-bold text-outback-text">R${r.currentRound || 1}</span>
+                              <span class="text-[10px] text-outback-muted">${formatRelativeTime(r.updatedAt || r.createdAt)}</span>
+                            </div>
+                            <div class="text-xs text-outback-muted truncate mt-0.5">${escapeHtml(pNames || '대기 중')}</div>
+                          </div>
+                          <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="px-2.5 py-1 rounded-lg bg-outback-teal/15 text-outback-teal text-xs font-extrabold">입장</span>
+                            <button onclick="confirmDeleteRoom('${r.code}', event)" class="w-8 h-8 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 flex items-center justify-center text-xs" title="방 삭제">🗑️</button>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                `}
+              </div>
+            ` : ''}
+
+            <div class="pt-1 text-center">
+              <button onclick="startLocalMode()" class="text-xs font-bold text-outback-muted hover:text-outback-terracotta underline underline-offset-4">
+                혼자 기록 (로컬 모드)로 시작하기
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildStandaloneStatsHTML() {
+      return `
+        <header class="sticky top-0 z-30 bg-[#FAF5E8]/95 backdrop-blur-md border-b border-outback-border">
+          <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+            <button onclick="backToLobby()" class="px-3.5 py-2 rounded-xl bg-outback-card border border-outback-border font-bold text-sm hover:bg-[#F2E8D5]">← 로비로</button>
+            <h1 class="font-display text-xl text-outback-text">📊 통산 전적 & 명예의 전당</h1>
+            <div class="flex items-center gap-1.5">
+              ${getThemeToggleButtonHTML()}
+              <button onclick="openFirebaseConfigModal()" class="w-9 h-9 rounded-xl bg-outback-card border border-outback-border text-sm flex items-center justify-center" title="Firebase 설정">⚙️</button>
+            </div>
+          </div>
+        </header>
+        <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5">
+          ${buildStatsTabHTML()}
+        </main>
+      `;
+    }
+
+    function openStandaloneStats() { appState.view = 'stats_only'; renderApp(); }
+    function backToLobby() { appState.view = 'lobby'; renderApp(); }
+
+    /* =========================================================================
+       13. STATS TAB HTML
+       ========================================================================= */
+    function buildStatsTabHTML() {
+      const { list, records } = computeLifetimeStats();
+      const matches = appState.matches || [];
+      const sortOpts = [
+        { id: 'winRate', label: '승률순' },
+        { id: 'avgScore', label: '평균점수순' },
+        { id: 'bestScore', label: '최고점수순' },
+        { id: 'wins', label: '우승순' }
+      ];
+
+      return `
+        <div class="space-y-5">
+          <input id="importJsonInput" type="file" accept=".json" class="hidden" onchange="handleImportJSON(event)" />
+
+          <div class="bg-outback-card border border-outback-border rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-display text-2xl text-outback-text">📊 통산 전적 & 명예의 전당</h2>
+              <p class="text-xs text-outback-muted">총 <strong>${matches.length}경기</strong>가 기록되어 있습니다.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="exportBackupJSON()" class="px-3.5 py-2 rounded-xl bg-[#FAF5E8] border border-outback-border hover:bg-[#F2E8D5] text-xs font-bold">💾 백업 내보내기</button>
+              <button onclick="triggerImportJSON()" class="px-3.5 py-2 rounded-xl bg-[#FAF5E8] border border-outback-border hover:bg-[#F2E8D5] text-xs font-bold">📂 백업 불러오기</button>
+            </div>
+          </div>
+
+          ${matches.length === 0 ? `
+            <div class="bg-outback-card border border-outback-border rounded-2xl p-10 text-center text-outback-muted">
+              <div class="text-4xl mb-2">🏜️</div>
+              <p class="font-bold text-outback-text">아직 저장된 통산 경기 기록이 없습니다.</p>
+              <p class="text-xs mt-1">게임을 마친 뒤 [실시간 순위] 탭에서 <strong>경기 종료 & 통산 전적 저장</strong>을 눌러보세요!</p>
+            </div>
+          ` : `
+            <!-- 1. Hall of Fame Cards (7 categories) -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+              ${[
+                { icon: '👑', label: '역대 최고 총점',   rec: records.bestTotal,       unit: '점', color: '#D96B43' },
+                { icon: '📍', label: '최다 방문지',      rec: records.bestVisits,      unit: '곳', color: '#5F8D6B' },
+                { icon: '⭐', label: '최다 보너스',      rec: records.bestBonuses,     unit: '점', color: '#E6B44C' },
+                { icon: '🪃', label: '최고 던지기&받기', rec: records.bestThrow,       unit: '점', color: '#C98A3E' },
+                { icon: '🌿', label: '최고 수집품',      rec: records.bestCollections, unit: '점', color: '#5F8D6B' },
+                { icon: '🦘', label: '최고 동물 쌍',     rec: records.bestAnimals,     unit: '점', color: '#C98A3E' },
+                { icon: '🧭', label: '최고 활동',        rec: records.bestActivities,  unit: '점', color: '#3E8E9E' }
+              ].map(c => `
+                <div class="bg-outback-card border border-outback-border rounded-2xl p-3 text-center shadow-2xs">
+                  <div class="text-2xl mb-1">${c.icon}</div>
+                  <div class="text-[11px] font-bold text-outback-muted">${c.label}</div>
+                  <div class="font-display text-2xl mt-0.5" style="color:${c.color}">${c.rec ? c.rec.value : 0}${c.unit}</div>
+                  <div class="text-xs font-bold text-outback-text truncate mt-0.5">${c.rec ? escapeHtml(c.rec.name) : '-'}</div>
+                </div>
+              `).join('')}
+            </div>
+
+            <!-- 2. Member Standings Table -->
+            <div class="bg-outback-card border border-outback-border rounded-2xl p-4 sm:p-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h3 class="font-display text-lg text-outback-text">🏅 통산 멤버 순위표</h3>
+                <div class="flex items-center gap-1 bg-[#FAF5E8] border border-outback-border rounded-xl p-0.5">
+                  ${sortOpts.map(o => `
+                    <button onclick="setStatsSort('${o.id}')"
+                      class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+                        appState.statsSort === o.id ? 'bg-outback-terracotta text-white' : 'text-outback-muted hover:text-outback-text'
+                      }">${o.label}</button>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="overflow-x-auto -mx-2 px-2">
+                <table class="w-full min-w-[520px] text-sm">
+                  <thead>
+                    <tr class="bg-[#F7EFE0] text-outback-muted text-xs font-bold">
+                      <th class="py-2.5 px-2 text-center rounded-tl-xl">순위</th>
+                      <th class="py-2.5 px-3 text-left">멤버</th>
+                      <th class="py-2.5 px-2 text-center">경기</th>
+                      <th class="py-2.5 px-2 text-center">우승</th>
+                      <th class="py-2.5 px-2 text-center">승률</th>
+                      <th class="py-2.5 px-2 text-center">평균 점수</th>
+                      <th class="py-2.5 px-2 text-center">최고 점수</th>
+                      <th class="py-2.5 px-3 text-right rounded-tr-xl">최근 5경기</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-outback-border/70">
+                    ${list.map((m, i) => `
+                      <tr class="hover:bg-[#FAF5E8]/60">
+                        <td class="py-2.5 px-2 text-center font-bold">${i + 1}</td>
+                        <td class="py-2.5 px-3 font-bold text-outback-text">${escapeHtml(m.name)}</td>
+                        <td class="py-2.5 px-2 text-center">${m.games}</td>
+                        <td class="py-2.5 px-2 text-center font-bold text-outback-ochre">${m.wins}</td>
+                        <td class="py-2.5 px-2 text-center font-extrabold text-outback-eucalyptus">${m.winRate}%</td>
+                        <td class="py-2.5 px-2 text-center font-extrabold text-outback-text">${m.avgScore}</td>
+                        <td class="py-2.5 px-2 text-center font-extrabold text-outback-terracotta">${m.bestScore}</td>
+                        <td class="py-2.5 px-3 text-right">
+                          <div class="inline-flex gap-1">
+                            ${m.recent.map(r => `
+                              <span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                                r === '1위' ? 'bg-outback-gold/40 text-outback-text' : 'bg-gray-100 text-gray-500'
+                              }">${r}</span>
+                            `).join('')}
+                          </div>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- 3. Category Average Breakdown Bar Chart -->
+            <div class="bg-outback-card border border-outback-border rounded-2xl p-4 sm:p-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h3 class="font-display text-lg text-outback-text">📈 멤버별 항목 평균 분석</h3>
+                <div class="flex flex-wrap items-center gap-2.5 text-[11px] font-bold text-outback-muted">
+                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#D96B43]"></span>방문</span>
+                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#E6B44C]"></span>보너스</span>
+                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#8B5E83]"></span>던지기&받기</span>
+                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#5F8D6B]"></span>수집품</span>
+                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#C98A3E]"></span>동물 쌍</span>
+                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#3E8E9E]"></span>활동</span>
+                </div>
+              </div>
+              <div class="space-y-3">
+                ${list.map(m => {
+                  const maxAvg = Math.max(...list.map(x => x.avgScore), 1);
+                  const w = (v) => ((v / maxAvg) * 100).toFixed(1);
+                  return `
+                    <div>
+                      <div class="flex justify-between text-xs font-bold mb-1">
+                        <span>${escapeHtml(m.name)}</span>
+                        <span class="text-outback-muted">평균 <strong class="text-outback-text">${m.avgScore}점</strong></span>
+                      </div>
+                      <div class="w-full h-6 bg-[#FAF5E8] rounded-lg overflow-hidden flex border border-outback-border/70">
+                        <div style="width:${w(m.avgVisits)}%; background:#D96B43" title="방문 ${m.avgVisits}" class="h-full flex items-center justify-center text-[10px] font-bold text-white truncate">${m.avgVisits >= 5 ? m.avgVisits : ''}</div>
+                        <div style="width:${w(m.avgBonuses)}%; background:#E6B44C" title="보너스 ${m.avgBonuses}" class="h-full flex items-center justify-center text-[10px] font-bold text-[#2C241E] truncate">${m.avgBonuses >= 4 ? m.avgBonuses : ''}</div>
+                        <div style="width:${w(m.avgThrow)}%; background:#8B5E83" title="던지기&받기 ${m.avgThrow}" class="h-full flex items-center justify-center text-[10px] font-bold text-white truncate">${m.avgThrow >= 5 ? m.avgThrow : ''}</div>
+                        <div style="width:${w(m.avgCol)}%; background:#5F8D6B" title="수집품 ${m.avgCol}" class="h-full flex items-center justify-center text-[10px] font-bold text-white truncate">${m.avgCol >= 5 ? m.avgCol : ''}</div>
+                        <div style="width:${w(m.avgAni)}%; background:#C98A3E" title="동물 쌍 ${m.avgAni}" class="h-full flex items-center justify-center text-[10px] font-bold text-white truncate">${m.avgAni >= 5 ? m.avgAni : ''}</div>
+                        <div style="width:${w(m.avgAct)}%; background:#3E8E9E" title="활동 ${m.avgAct}" class="h-full flex items-center justify-center text-[10px] font-bold text-white truncate">${m.avgAct >= 5 ? m.avgAct : ''}</div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- 4. Match History Accordion -->
+            <div class="bg-outback-card border border-outback-border rounded-2xl p-4 sm:p-5">
+              <h3 class="font-display text-lg text-outback-text mb-3">📜 날짜별 경기 히스토리</h3>
+              <div class="space-y-2.5">
+                ${matches.map(match => {
+                  const isOpen = appState.expandedMatchId === match.id;
+                  return `
+                    <div class="border border-outback-border rounded-xl overflow-hidden bg-[#FAF5E8]/60">
+                      <div onclick="toggleMatchExpand('${match.id}')" class="p-3.5 flex flex-wrap items-center justify-between gap-2 cursor-pointer hover:bg-[#F7EFE0]/70">
+                        <div>
+                          <div class="text-xs font-bold text-outback-muted">🗓️ ${escapeHtml(match.dateStr)} · 방 ${escapeHtml(match.roomCode || '-')}</div>
+                          <div class="font-bold text-sm text-outback-text mt-0.5">
+                            🏆 우승: ${escapeHtml(match.winnerName)} (${match.players?.[0]?.grandTotal || 0}점) · ${(match.players || []).length}명 참여
+                          </div>
+                        </div>
+                        <span class="text-xs font-bold text-outback-muted">${isOpen ? '▲ 접기' : '▼ 세부 점수'}</span>
+                      </div>
+                      ${isOpen ? `
+                        <div class="p-3.5 pt-0 border-t border-outback-border/60 bg-white">
+                          <div class="overflow-x-auto mt-2">
+                            <table class="w-full min-w-[460px] text-xs">
+                              <thead>
+                                <tr class="text-outback-muted border-b border-outback-border">
+                                  <th class="py-1.5 text-left">순위/멤버</th>
+                                  <th class="py-1.5 text-center">방문+보너스</th>
+                                  <th class="py-1.5 text-center">부메랑</th>
+                                  <th class="py-1.5 text-center">수집</th>
+                                  <th class="py-1.5 text-center">동물</th>
+                                  <th class="py-1.5 text-center">활동</th>
+                                  <th class="py-1.5 text-right">총점</th>
+                                </tr>
+                              </thead>
+                              <tbody class="divide-y divide-outback-border/40">
+                                ${(match.players || []).map(p => `
+                                  <tr>
+                                    <td class="py-1.5 font-bold">${p.rank}. ${escapeHtml(p.name)}</td>
+                                    <td class="py-1.5 text-center">${p.mapTotal} (${p.visits}+${p.bonuses})</td>
+                                    <td class="py-1.5 text-center">${p.throwCatch}</td>
+                                    <td class="py-1.5 text-center">${p.collections}</td>
+                                    <td class="py-1.5 text-center">${p.animals}</td>
+                                    <td class="py-1.5 text-center">${p.activities}</td>
+                                    <td class="py-1.5 text-right font-extrabold text-outback-terracotta">${p.grandTotal}점</td>
+                                  </tr>
+                                `).join('')}
+                              </tbody>
+                            </table>
+                          </div>
+                          <div class="mt-3 flex justify-end">
+                            <button onclick="confirmDeleteMatch('${match.id}')" class="px-3 py-1.5 rounded-lg bg-red-50 text-red-600 border border-red-200 text-xs font-bold hover:bg-red-100">🗑️ 이 경기 기록 삭제</button>
+                          </div>
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       14. MAP, SCORE SHEET & LEADERBOARD BUILDERS
+       ========================================================================= */
+    function buildMapSectionHTML(player, scores, roomData, readOnly = false) {
+      return `
+        <div class="bg-outback-card border border-outback-border rounded-2xl p-4 sm:p-5 shadow-xs">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="font-display text-lg sm:text-xl text-outback-text flex items-center gap-1.5"><span>🗺️</span> 호주 지도 & 지역 보너스</h2>
+              <p class="text-[11px] text-outback-muted">${appState.mode === 'online' ? '4곳을 모두 체크하면 보너스(+3)가 자동 선점됩니다' : '보너스 버튼을 눌러 미획득/+3/선점됨을 전환하세요'}</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-[#FAF5E8] border border-outback-border text-xs font-extrabold text-outback-text">${scores.visits} / 28</span>
+          </div>
+          <div class="w-full bg-[#F7EFE0]/70 border border-outback-border/80 rounded-2xl p-2 mb-4 select-none">
+            ${buildAustraliaMapSVG(player, roomData, readOnly)}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-4">
+            ${REGIONS.map(r => buildRegionCardHTML(player, r, roomData, readOnly)).join('')}
+          </div>
+          <div class="bg-[#FAF5E8] border border-outback-border rounded-xl p-3.5 flex items-center justify-between">
+            <div class="flex items-center gap-3 text-sm">
+              <div><span class="text-[11px] text-outback-muted block">📍 방문</span><span class="font-extrabold text-base">${scores.visits}점</span></div>
+              <span class="text-outback-muted font-bold">+</span>
+              <div><span class="text-[11px] text-outback-muted block">⭐ 보너스</span><span class="font-extrabold text-base text-outback-ochre">${scores.bonuses}점</span></div>
+            </div>
+            <div class="text-right">
+              <span class="text-[11px] text-outback-muted block">지도 합계</span>
+              <span class="font-display text-2xl text-outback-terracotta">${scores.mapTotal}점</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildRegionCardHTML(player, region, roomData, readOnly) {
+      const dark = isDarkMode();
+      const bonusStatus = getPlayerRegionBonusStatus(player, region.id, roomData);
+      let badgeClass = 'bg-white text-outback-muted border-outback-border';
+      if (bonusStatus.state === 'claimed') badgeClass = 'bg-outback-gold text-[#2C241E] border-[#C9942A] shadow-xs';
+      else if (bonusStatus.state === 'locked') badgeClass = 'bg-gray-200 text-gray-500 border-gray-300';
+      else if (bonusStatus.state === 'shared_open') badgeClass = 'bg-[#FDF6E2] text-outback-ochre border-outback-gold';
+
+      const cardBg = dark ? `${region.color}1C` : region.light;
+      const cardBorder = dark ? `${region.color}55` : `${region.color}44`;
+
+      return `
+        <div class="rounded-xl border p-2.5" style="background:${cardBg}; border-color:${cardBorder};">
+          <div class="flex items-center justify-between gap-1 mb-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${region.color}"></span>
+              <span class="font-bold text-xs text-outback-text truncate">${region.name} (${region.short})</span>
+            </div>
+            <button ${readOnly ? 'disabled' : `onclick="handleRegionBonusClick('${region.id}')"`}
+              class="shrink-0 px-2 py-1 rounded-lg text-[11px] font-extrabold border transition ${badgeClass}">
+              ${bonusStatus.label}
+            </button>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5">
+            ${region.sites.map(site => {
+              const checked = !!(player.visited && player.visited[site]);
+              return `
+                <button ${readOnly ? 'disabled' : `onclick="toggleSite('${site}')"`}
+                  class="min-h-[44px] rounded-xl font-extrabold text-sm transition flex items-center justify-center border-2 ${
+                    checked ? 'text-white shadow-xs stamp-pop' : (dark ? 'bg-[#2B2824] text-outback-text border-[#3A352F] hover:border-white/30' : 'bg-white/95 text-outback-text border-white hover:border-black/20')
+                  }"
+                  style="${checked ? `background:${region.color}; border-color:${region.color};` : ''}">
+                  ${checked ? `✓${site}` : site}
+                </button>
+              `;
+            }).join('')}
+          </div>
+          ${bonusStatus.claimerNames ? `
+            <div class="mt-1.5 text-[10px] font-semibold text-outback-muted truncate">
+              ${bonusStatus.state === 'locked' ? '🔒' : '🤝'} ${escapeHtml(bonusStatus.claimerNames)} (R${bonusStatus.round})
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function buildAustraliaMapSVG(player, roomData, readOnly) {
+      const dark = isDarkMode();
+      const mapStroke = dark ? '#151412' : '#FBF7F0';
+      const siteFillOff = dark ? '#201E1B' : '#FFFFFF';
+      const siteTextOff = dark ? '#F2EBE0' : '#2C241E';
+      const siteFillOn = dark ? '#F2EBE0' : '#2C241E';
+      const siteTextOn = dark ? '#151412' : '#FBF7F0';
+      const bonusOpenFill = dark ? '#201E1B' : '#FFFFFF';
+      const bonusLockedFill = dark ? '#2E2B27' : '#D1D5DB';
+      const bonusLockedStroke = dark ? '#4A443D' : '#9CA3AF';
+      const bonusLockedText = dark ? '#8E857B' : '#6B7280';
+
+      const paths = {
+        WA:  'M 42,138 L 95,95 L 145,75 L 165,65 L 165,280 L 118,286 L 78,286 L 56,268 L 42,212 Z',
+        NT:  'M 165,65 L 208,42 L 258,48 L 278,76 L 278,195 L 165,195 Z',
+        QLD: 'M 278,76 L 315,78 L 336,28 L 352,32 L 368,88 L 408,145 L 434,198 L 430,235 L 308,235 L 308,195 L 278,195 Z',
+        SA:  'M 165,195 L 308,195 L 308,322 L 266,314 L 236,296 L 204,284 L 165,280 Z',
+        NSW: 'M 308,235 L 430,235 L 418,290 L 392,332 L 358,325 L 308,308 Z',
+        VIC: 'M 308,308 L 358,325 L 392,332 L 372,354 L 336,356 L 308,338 Z',
+        TAS: 'M 342,374 L 378,374 L 372,412 L 350,414 Z'
+      };
+      let svg = `<svg viewBox="0 0 500 440" class="w-full h-auto" role="img" aria-label="호주 지도">`;
+      REGIONS.forEach(r => {
+        svg += `<path d="${paths[r.id]}" fill="${r.color}" fill-opacity="${dark ? '0.72' : '0.84'}" stroke="${mapStroke}" stroke-width="2.5" stroke-linejoin="round" />`;
+      });
+      svg += `<line x1="336" y1="344" x2="312" y2="354" stroke="#B07EA8" stroke-width="2" stroke-dasharray="3,2" />
+              <line x1="376" y1="392" x2="394" y2="392" stroke="#B07EA8" stroke-width="2" stroke-dasharray="3,2" />`;
+      REGIONS.forEach(r => {
+        r.sites.forEach(site => {
+          const pt = SVG_SITE_COORDS[site];
+          const checked = !!(player.visited && player.visited[site]);
+          svg += `
+            <g class="${readOnly ? '' : 'svg-site-group'}" ${readOnly ? '' : `onclick="toggleSite('${site}')"`}>
+              <circle class="site-bg" cx="${pt.x}" cy="${pt.y}" r="14" fill="${checked ? siteFillOn : siteFillOff}" stroke="${checked ? '#F0C362' : r.color}" stroke-width="${checked ? '3' : '2'}" />
+              <text x="${pt.x}" y="${pt.y + 5}" text-anchor="middle" font-size="13" font-weight="800" fill="${checked ? siteTextOn : siteTextOff}">${site}</text>
+              ${checked ? `<circle cx="${pt.x + 10}" cy="${pt.y - 10}" r="6" fill="#5F8D6B" stroke="${mapStroke}" stroke-width="1.5" /><text x="${pt.x + 10}" y="${pt.y - 7}" text-anchor="middle" font-size="8" font-weight="900" fill="#FFF">✓</text>` : ''}
+            </g>`;
+        });
+        const bPt = SVG_BONUS_COORDS[r.id];
+        const status = getPlayerRegionBonusStatus(player, r.id, roomData);
+        const fill = status.state === 'claimed' ? '#F0C362' : (status.state === 'locked' ? bonusLockedFill : bonusOpenFill);
+        const stroke = status.state === 'claimed' ? '#B8831E' : (status.state === 'locked' ? bonusLockedStroke : '#DE9F52');
+        const textFill = status.state === 'claimed' ? '#2C241E' : (status.state === 'locked' ? bonusLockedText : siteTextOff);
+        svg += `
+          <g class="${readOnly ? '' : 'svg-bonus-group'}" ${readOnly ? '' : `onclick="handleRegionBonusClick('${r.id}')"`}>
+            <circle cx="${bPt.x}" cy="${bPt.y}" r="15" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+            <text x="${bPt.x}" y="${bPt.y + 4.5}" text-anchor="middle" font-size="11" font-weight="900" fill="${textFill}">${status.state === 'locked' ? '✕' : '+3'}</text>
+          </g>`;
+      });
+      return svg + `</svg>`;
+    }
+
+    function buildScoreSheetHTML(player, scores, curRound, readOnly = false) {
+      return `
+        <div class="flex flex-col gap-4">
+          <div class="bg-outback-card border border-outback-border rounded-2xl p-4 sm:p-5 shadow-xs">
+            <div class="mb-3">
+              <h2 class="font-display text-lg sm:text-xl text-outback-text flex items-center gap-1.5"><span>📝</span> 4라운드 점수 기록표</h2>
+              <p class="text-[11px] text-outback-muted">직접 입력하거나 🧮 계산기로 빠르게 입력하세요</p>
+            </div>
+            <div class="overflow-x-auto -mx-2 px-2">
+              <table class="w-full min-w-[460px] border-separate border-spacing-y-2">
+                <thead>
+                  <tr class="text-xs text-outback-muted font-bold">
+                    <th class="text-left pb-1 pl-2 w-[32%]">항목</th>
+                    ${[1, 2, 3, 4].map(r => `<th class="text-center pb-1 w-[14%]"><span class="inline-block px-2 py-0.5 rounded-md ${curRound === r ? 'bg-outback-terracotta text-white' : ''}">R${r}</span></th>`).join('')}
+                    <th class="text-right pb-1 pr-2 w-[12%]">총합</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${buildRoundRowHTML(player, 'throwCatch', '🪃', '던지기 & 받기', '|던지기-받기|', '#D96B43', scores.throwCatch, curRound, readOnly)}
+                  ${buildRoundRowHTML(player, 'collections', '🌿', '수집품', '1~7점 시 ×2', '#5F8D6B', scores.collections, curRound, readOnly)}
+                  ${buildRoundRowHTML(player, 'animals', '🦘', '동물 쌍', '같은 동물 2마리', '#C98A3E', scores.animals, curRound, readOnly)}
+                  ${buildActivityRowHTML(player, scores.activities, curRound, readOnly)}
+                </tbody>
+              </table>
+            </div>
+            <div class="mt-3 bg-[#FAF5E8] border border-outback-border rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-bold text-outback-muted">📊 활동 점수 기준표</span>
+              <div class="flex items-center gap-1.5 overflow-x-auto">
+                ${ACTIVITY_SCORE_TABLE.map(item => `
+                  <div class="flex flex-col items-center bg-white border border-outback-border rounded-lg px-2 py-1 min-w-[38px]">
+                    <span class="text-[10px] text-outback-muted font-semibold">${item.label}</span>
+                    <span class="font-extrabold text-outback-text">${item.score}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-gradient-to-br from-[#2C241E] to-[#42342B] text-[#FAF5E8] rounded-2xl p-5 shadow-md border-2 border-[#59473A]">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span class="text-[11px] uppercase tracking-wider text-outback-gold font-bold">GRAND TOTAL</span>
+                <h3 class="font-display text-2xl">최종 점수</h3>
+                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#D6C7B5] mt-1">
+                  <span>방문 <strong class="text-white">${scores.visits}</strong></span>·
+                  <span>보너스 <strong class="text-outback-gold">${scores.bonuses}</strong></span>·
+                  <span>부메랑 <strong class="text-white">${scores.throwCatch}</strong></span>·
+                  <span>수집품 <strong class="text-white">${scores.collections}</strong></span>·
+                  <span>동물 <strong class="text-white">${scores.animals}</strong></span>·
+                  <span>활동 <strong class="text-white">${scores.activities}</strong></span>
+                </div>
+              </div>
+              <div class="bg-[#FAF5E8] text-[#2C241E] rounded-2xl px-5 py-2.5 text-center min-w-[110px]">
+                <span class="font-display text-4xl text-outback-terracotta">${scores.grandTotal}</span>
+                <span class="text-xs font-bold text-[#7A6B5D] ml-0.5">점</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildRoundRowHTML(player, key, icon, title, subtitle, color, total, curRound, readOnly) {
+      return `
+        <tr class="bg-[#FAF5E8]/70">
+          <td class="py-2 pl-2.5 pr-1.5 rounded-l-xl border-y border-l border-outback-border/70">
+            <div class="flex items-center gap-2">
+              <span class="w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-base" style="background:${color}22">${icon}</span>
+              <div class="min-w-0">
+                <div class="font-bold text-xs sm:text-sm text-outback-text truncate">${title}</div>
+                <div class="text-[10px] text-outback-muted truncate">${subtitle}</div>
+              </div>
+            </div>
+          </td>
+          ${[0, 1, 2, 3].map(idx => {
+            const val = player.rounds[key][idx];
+            const isCur = curRound === idx + 1;
+            return `
+              <td class="py-1.5 px-1 text-center border-y border-outback-border/70 ${isCur ? 'bg-outback-terracotta/5' : ''}">
+                <div class="flex items-center justify-center gap-1">
+                  <input type="number" min="0" max="99" ${readOnly ? 'disabled' : ''}
+                    value="${val === null || val === undefined ? '' : val}" placeholder="-"
+                    onchange="updateRoundScore('${key}', ${idx}, this.value)"
+                    class="w-10 sm:w-11 h-10 text-center font-bold text-sm rounded-lg border ${isCur ? 'border-outback-terracotta/60' : 'border-outback-border'} bg-white focus:outline-none focus:ring-2 focus:ring-outback-terracotta/40" />
+                  ${!readOnly ? `<button onclick="openRoundCalculator('${key}', ${idx})" class="w-7 h-10 rounded-lg bg-white border border-outback-border hover:bg-[#F2E8D5] text-xs flex items-center justify-center">🧮</button>` : ''}
+                </div>
+              </td>`;
+          }).join('')}
+          <td class="py-2 pr-3 pl-1.5 text-right font-extrabold text-base rounded-r-xl border-y border-r border-outback-border/70" style="color:${color}">${total}</td>
+        </tr>`;
+    }
+
+    function buildActivityRowHTML(player, total, curRound, readOnly) {
+      const acts = player.rounds.activities;
+      return `
+        <tr class="bg-[#FAF5E8]/70">
+          <td class="py-2 pl-2.5 pr-1.5 rounded-l-xl border-y border-l border-outback-border/70">
+            <div class="flex items-center gap-2">
+              <span class="w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-base bg-outback-teal/15">🧭</span>
+              <div class="min-w-0">
+                <div class="font-bold text-xs sm:text-sm text-outback-text truncate">활동</div>
+                <div class="text-[10px] text-outback-muted truncate">라운드당 1종류</div>
+              </div>
+            </div>
+          </td>
+          ${[0, 1, 2, 3].map(idx => {
+            const cell = acts[idx];
+            const actMeta = cell ? ACTIVITIES.find(a => a.id === cell.type) : null;
+            const isCur = curRound === idx + 1;
+            return `
+              <td class="py-1.5 px-1 text-center border-y border-outback-border/70 ${isCur ? 'bg-outback-terracotta/5' : ''}">
+                <button ${readOnly ? 'disabled' : `onclick="openActivityRoundModal(${idx})"`}
+                  class="w-full min-h-[40px] px-1.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center transition ${
+                    cell ? 'bg-white border-outback-teal text-outback-teal' : 'bg-white/80 border-outback-border text-outback-muted hover:border-outback-teal'
+                  }">
+                  ${cell && actMeta ? `<span>${actMeta.icon} ${cell.score}</span>` : `<span>선택</span>`}
+                </button>
+              </td>`;
+          }).join('')}
+          <td class="py-2 pr-3 pl-1.5 text-right font-extrabold text-base rounded-r-xl border-y border-r border-outback-border/70 text-outback-teal">${total}</td>
+        </tr>`;
+    }
+
+    function buildLeaderboardHTML(roomData) {
+      const ranked = getSortedPlayers(roomData);
+      const curRound = roomData.currentRound || 1;
+      const isSaved = !!roomData.savedMatchId;
+      let hasTie = false;
+      for (let i = 0; i < ranked.length - 1; i++) {
+        if (ranked[i].scores.grandTotal === ranked[i + 1].scores.grandTotal && ranked[i].scores.grandTotal > 0) {
+          hasTie = true; break;
+        }
+      }
+      const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣'];
+
+      return `
+        <div class="bg-outback-card border border-outback-border rounded-2xl p-4 sm:p-6 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="font-display text-2xl text-outback-text flex items-center gap-2"><span>🏆</span> 실시간 순위표</h2>
+              <p class="text-xs text-outback-muted">플레이어 이름을 누르면 지도와 점수표를 구경할 수 있습니다.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="confirmSaveMatch()" ${isSaved ? 'disabled' : ''}
+                class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-xs flex items-center gap-1.5 ${
+                  isSaved ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'bg-outback-eucalyptus hover:brightness-95 text-white'
+                }">
+                <span>${isSaved ? '✅' : '🏁'}</span> ${isSaved ? '통산 전적 저장됨' : '경기 종료 & 통산 전적 저장'}
+              </button>
+              <button onclick="confirmRematch()"
+                class="px-4 py-2.5 rounded-xl bg-outback-terracotta hover:brightness-95 text-white text-xs sm:text-sm font-bold shadow-xs flex items-center gap-1.5">
+                <span>🔄</span> 같은 멤버로 새 게임
+              </button>
+            </div>
+          </div>
+
+          ${hasTie ? `
+            <div class="mb-4 px-3.5 py-2.5 rounded-xl bg-[#FDF6E2] border border-outback-gold text-xs text-outback-text flex items-center gap-2">
+              <span class="text-base">⚖️</span>
+              <span><strong>동점자 규칙:</strong> 총점이 같으면 <strong>부메랑 던지기 & 받기 총합</strong>이 높은 플레이어가 상위 순위입니다.</span>
+            </div>
+          ` : ''}
+
+          <div class="overflow-x-auto -mx-2 px-2">
+            <table class="w-full min-w-[600px] text-sm border-collapse">
+              <thead>
+                <tr class="bg-[#F7EFE0] text-outback-muted text-xs font-bold">
+                  <th class="py-3 px-2 text-center rounded-tl-xl">순위</th>
+                  <th class="py-3 px-3 text-left">플레이어 (R${curRound})</th>
+                  <th class="py-3 px-2 text-center">📍방문</th>
+                  <th class="py-3 px-2 text-center">⭐보너스</th>
+                  <th class="py-3 px-2 text-center">🪃부메랑</th>
+                  <th class="py-3 px-2 text-center">🌿수집</th>
+                  <th class="py-3 px-2 text-center">🦘동물</th>
+                  <th class="py-3 px-2 text-center">🧭활동</th>
+                  <th class="py-3 px-3 text-right rounded-tr-xl text-outback-text">총점</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-outback-border/70">
+                ${ranked.map((item, idx) => {
+                  const isMe = item.player.uid === appState.selectedMemberId;
+                  const done = item.player.roundDone[curRound - 1];
+                  return `
+                    <tr class="${isMe ? 'bg-[#FDF6E2]/60' : 'hover:bg-[#FAF5E8]/70'} transition">
+                      <td class="py-3 px-2 text-center text-lg font-bold">${medals[idx] || (idx + 1)}</td>
+                      <td class="py-3 px-3">
+                        <button onclick="startPeeking('${item.player.uid}')" class="font-bold text-outback-text hover:text-outback-terracotta hover:underline flex items-center gap-1.5 text-left">
+                          <span>${escapeHtml(item.player.name)}</span>
+                          ${isMe ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-outback-terracotta/15 text-outback-terracotta">나</span>' : '<span class="text-[10px] text-outback-teal">👀</span>'}
+                          <span class="text-xs">${done ? '✅' : '⏳'}</span>
+                        </button>
+                      </td>
+                      <td class="py-3 px-2 text-center font-semibold">${item.scores.visits}</td>
+                      <td class="py-3 px-2 text-center font-semibold text-outback-ochre">${item.scores.bonuses}</td>
+                      <td class="py-3 px-2 text-center font-semibold text-outback-terracotta">${item.scores.throwCatch}</td>
+                      <td class="py-3 px-2 text-center font-semibold text-outback-eucalyptus">${item.scores.collections}</td>
+                      <td class="py-3 px-2 text-center font-semibold text-outback-ochre">${item.scores.animals}</td>
+                      <td class="py-3 px-2 text-center font-semibold text-outback-teal">${item.scores.activities}</td>
+                      <td class="py-3 px-3 text-right font-display text-xl text-outback-terracotta">${item.scores.grandTotal}점</td>
+                    </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       15. CALCULATORS, ACTIVITY & UTILITY MODALS
+       ========================================================================= */
+    let calcCtx = null;
+    function openRoundCalculator(category, roundIdx) {
+      calcCtx = { category, roundIdx };
+      if (category === 'throwCatch') { calcCtx.throwVal = 1; calcCtx.catchVal = 1; renderThrowCatchModal(); }
+      else if (category === 'collections') { calcCtx.counts = { leaves: 0, wildflower: 0, shells: 0, souvenirs: 0 }; renderCollectionsModal(); }
+      else if (category === 'animals') { calcCtx.counts = { kangaroo: 0, emu: 0, wombat: 0, koala: 0, platypus: 0 }; renderAnimalsModal(); }
+    }
+
+    function renderThrowCatchModal() {
+      const diff = Math.abs(calcCtx.throwVal - calcCtx.catchVal);
+      openModal(
+        `🪃 던지기 & 받기 (R${calcCtx.roundIdx + 1})`,
+        `
+          <div class="space-y-4">
+            <div>
+              <label class="block text-xs font-bold text-outback-muted mb-2">1. 던지기 카드 숫자 (1번 카드)</label>
+              <div class="grid grid-cols-7 gap-1.5">
+                ${[1,2,3,4,5,6,7].map(n => `<button onclick="setThrowCatchVal('throwVal', ${n})" class="h-11 rounded-xl font-extrabold border-2 ${calcCtx.throwVal === n ? 'bg-outback-terracotta text-white border-outback-terracotta' : 'bg-[#FAF5E8] border-outback-border'}">${n}</button>`).join('')}
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-outback-muted mb-2">2. 받기 카드 숫자 (7번 카드)</label>
+              <div class="grid grid-cols-7 gap-1.5">
+                ${[1,2,3,4,5,6,7].map(n => `<button onclick="setThrowCatchVal('catchVal', ${n})" class="h-11 rounded-xl font-extrabold border-2 ${calcCtx.catchVal === n ? 'bg-outback-teal text-white border-outback-teal' : 'bg-[#FAF5E8] border-outback-border'}">${n}</button>`).join('')}
+              </div>
+            </div>
+            <div class="bg-[#FAF5E8] border border-outback-border rounded-xl p-4 text-center">
+              <div class="text-xs text-outback-muted">| ${calcCtx.throwVal} - ${calcCtx.catchVal} |</div>
+              <div class="font-display text-3xl text-outback-terracotta">${diff}점</div>
+            </div>
+          </div>
+        `,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">취소</button>
+         <button onclick="applyCalcScore(${diff})" class="px-5 py-2 rounded-xl bg-outback-terracotta text-white text-sm font-bold">적용 (${diff}점)</button>`
+      );
+    }
+    function setThrowCatchVal(field, val) { calcCtx[field] = val; renderThrowCatchModal(); }
+
+    function renderCollectionsModal() {
+      let rawSum = 0;
+      COLLECTION_ITEMS.forEach(item => { rawSum += (calcCtx.counts[item.id] || 0) * item.value; });
+      const isDoubled = rawSum >= 1 && rawSum <= 7;
+      const finalScore = isDoubled ? rawSum * 2 : rawSum;
+      openModal(
+        `🌿 수집품 계산기 (R${calcCtx.roundIdx + 1})`,
+        `
+          <div class="space-y-2.5">
+            ${COLLECTION_ITEMS.map(item => `
+              <div class="flex items-center justify-between bg-[#FAF5E8] border border-outback-border rounded-xl px-3.5 py-2.5">
+                <div class="flex items-center gap-2.5"><span class="text-2xl">${item.icon}</span><div><div class="font-bold text-sm">${item.name}</div><div class="text-xs text-outback-muted">개당 ${item.value}점</div></div></div>
+                <div class="flex items-center gap-2.5">
+                  <button onclick="stepCalcCount('${item.id}', -1, 'collections')" class="w-10 h-10 rounded-xl bg-white border border-outback-border font-extrabold text-lg">−</button>
+                  <span class="w-6 text-center font-extrabold">${calcCtx.counts[item.id] || 0}</span>
+                  <button onclick="stepCalcCount('${item.id}', 1, 'collections')" class="w-10 h-10 rounded-xl bg-outback-eucalyptus text-white font-extrabold text-lg">＋</button>
+                </div>
+              </div>`).join('')}
+            <div class="bg-[#FAF5E8] border-2 ${isDoubled ? 'border-outback-eucalyptus' : 'border-outback-border'} rounded-xl p-3.5 text-center">
+              <div class="text-xs font-bold ${isDoubled ? 'text-outback-eucalyptus' : 'text-outback-muted'}">
+                ${rawSum === 0 ? '수집품을 선택하세요' : (isDoubled ? `합계 ${rawSum}점 (1~7점 → ×2 적용!)` : `합계 ${rawSum}점 (8점 이상 → 그대로)`)}
+              </div>
+              <div class="font-display text-3xl text-outback-eucalyptus mt-0.5">${finalScore}점</div>
+            </div>
+          </div>
+        `,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">취소</button>
+         <button onclick="applyCalcScore(${finalScore})" class="px-5 py-2 rounded-xl bg-outback-eucalyptus text-white text-sm font-bold">적용 (${finalScore}점)</button>`
+      );
+    }
+
+    function renderAnimalsModal() {
+      let total = 0;
+      ANIMAL_ITEMS.forEach(item => { total += (calcCtx.counts[item.id] || 0) * item.value; });
+      openModal(
+        `🦘 동물 쌍 계산기 (R${calcCtx.roundIdx + 1})`,
+        `
+          <div class="space-y-2">
+            <p class="text-xs text-outback-muted">같은 동물 2마리 = 1쌍 기준으로 쌍의 개수를 선택하세요.</p>
+            ${ANIMAL_ITEMS.map(item => `
+              <div class="flex items-center justify-between bg-[#FAF5E8] border border-outback-border rounded-xl px-3.5 py-2">
+                <div class="flex items-center gap-2.5"><span class="text-2xl">${item.icon}</span><div><div class="font-bold text-sm">${item.name}</div><div class="text-xs text-outback-muted">1쌍당 ${item.value}점</div></div></div>
+                <div class="flex items-center gap-2.5">
+                  <button onclick="stepCalcCount('${item.id}', -1, 'animals')" class="w-10 h-10 rounded-xl bg-white border border-outback-border font-extrabold text-lg">−</button>
+                  <span class="w-6 text-center font-extrabold">${calcCtx.counts[item.id] || 0}</span>
+                  <button onclick="stepCalcCount('${item.id}', 1, 'animals')" class="w-10 h-10 rounded-xl bg-outback-ochre text-white font-extrabold text-lg">＋</button>
+                </div>
+              </div>`).join('')}
+            <div class="bg-[#FAF5E8] border border-outback-border rounded-xl p-3 text-center">
+              <div class="text-xs text-outback-muted">동물 쌍 합계</div>
+              <div class="font-display text-3xl text-outback-ochre">${total}점</div>
+            </div>
+          </div>
+        `,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">취소</button>
+         <button onclick="applyCalcScore(${total})" class="px-5 py-2 rounded-xl bg-outback-ochre text-white text-sm font-bold">적용 (${total}점)</button>`
+      );
+    }
+
+    function stepCalcCount(itemId, delta, type) {
+      calcCtx.counts[itemId] = Math.max(0, Math.min(10, (calcCtx.counts[itemId] || 0) + delta));
+      if (type === 'collections') renderCollectionsModal(); else renderAnimalsModal();
+    }
+    async function applyCalcScore(score) {
+      if (!calcCtx) return;
+      await updateRoundScore(calcCtx.category, calcCtx.roundIdx, score);
+      closeModal();
+    }
+
+    let actModalCtx = null;
+    function openActivityRoundModal(roundIdx) {
+      const me = normalizePlayer(appState.roomData.players[appState.selectedMemberId]);
+      const existing = me.rounds.activities[roundIdx];
+      actModalCtx = { roundIdx, selectedType: existing ? existing.type : null, selectedCount: existing ? existing.count : null };
+      renderActivityRoundModal();
+    }
+    function renderActivityRoundModal() {
+      const me = normalizePlayer(appState.roomData.players[appState.selectedMemberId]);
+      const acts = me.rounds.activities;
+      const usedOther = {};
+      acts.forEach((a, idx) => { if (a && idx !== actModalCtx.roundIdx) usedOther[a.type] = idx + 1; });
+      const canApply = actModalCtx.selectedType && actModalCtx.selectedCount;
+      const existing = acts[actModalCtx.roundIdx];
+
+      openModal(
+        `🧭 활동 기록 (R${actModalCtx.roundIdx + 1})`,
+        `
+          <div class="space-y-4">
+            <div>
+              <label class="block text-xs font-bold text-outback-muted mb-2">1. 활동 종류 (게임당 종류별 1회)</label>
+              <div class="grid grid-cols-2 gap-2">
+                ${ACTIVITIES.map(act => {
+                  const usedR = usedOther[act.id];
+                  const sel = actModalCtx.selectedType === act.id;
+                  return `
+                    <button ${usedR ? 'disabled' : `onclick="selectActType('${act.id}')"`}
+                      class="p-3 rounded-xl border-2 text-left flex items-center justify-between ${
+                        usedR ? 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed'
+                              : (sel ? 'bg-outback-teal text-white border-outback-teal' : 'bg-[#FAF5E8] border-outback-border hover:border-outback-teal')
+                      }">
+                      <span class="font-bold text-sm">${act.icon} ${act.name}</span>
+                      ${usedR ? `<span class="text-[10px] font-bold">R${usedR} 사용됨</span>` : ''}
+                    </button>`;
+                }).join('')}
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-outback-muted mb-2">2. 아이콘 개수</label>
+              <div class="grid grid-cols-3 gap-2">
+                ${ACTIVITY_SCORE_TABLE.map(item => {
+                  const sel = actModalCtx.selectedCount === item.count;
+                  return `
+                    <button onclick="selectActCount(${item.count})"
+                      class="p-3 rounded-xl border-2 text-center ${sel ? 'bg-outback-teal text-white border-outback-teal' : 'bg-[#FAF5E8] border-outback-border hover:border-outback-teal'}">
+                      <div class="text-xs font-bold ${sel ? 'text-white/90' : 'text-outback-muted'}">${item.label}</div>
+                      <div class="font-display text-xl">${item.score}점</div>
+                    </button>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        `,
+        `${existing ? `<button onclick="clearRoundActivity(${actModalCtx.roundIdx})" class="px-3.5 py-2 rounded-xl bg-red-50 text-red-600 border border-red-200 text-xs sm:text-sm font-bold mr-auto">지우기</button>` : ''}
+         <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">취소</button>
+         <button ${canApply ? `onclick="applyRoundActivity()"` : 'disabled'} class="px-5 py-2 rounded-xl text-sm font-bold text-white ${canApply ? 'bg-outback-teal' : 'bg-gray-300'}">적용</button>`
+      );
+    }
+    function selectActType(type) { actModalCtx.selectedType = type; renderActivityRoundModal(); }
+    function selectActCount(count) { actModalCtx.selectedCount = count; renderActivityRoundModal(); }
+    async function applyRoundActivity() {
+      const entry = ACTIVITY_SCORE_TABLE.find(i => i.count === actModalCtx.selectedCount);
+      if (!entry) return;
+      await updateRoundActivity(actModalCtx.roundIdx, { type: actModalCtx.selectedType, count: entry.count, score: entry.score });
+      closeModal();
+    }
+    async function clearRoundActivity(roundIdx) { await updateRoundActivity(roundIdx, null); closeModal(); }
+
+    function openRulesModal() {
+      openModal(
+        '📖 부메랑: 호주 점수 규칙',
+        `
+          <div class="space-y-2.5 text-xs sm:text-sm leading-relaxed">
+            <div class="bg-[#FAF5E8] border border-outback-border rounded-xl p-3"><strong class="text-outback-terracotta">🪃 던지기 & 받기:</strong> 첫 카드(1번)와 마지막 카드(7번)의 숫자 차이(|던지기-받기|).</div>
+            <div class="bg-[#FAF5E8] border border-outback-border rounded-xl p-3"><strong class="text-outback-eucalyptus">🌿 수집품:</strong> 잎(1), 야생화(2), 조개(3), 기념품(5) 합계가 <strong>1~7점이면 ×2</strong>, 8점 이상이면 그대로.</div>
+            <div class="bg-[#FAF5E8] border border-outback-border rounded-xl p-3"><strong class="text-outback-ochre">🦘 동물 쌍:</strong> 같은 동물 2마리당 캥거루(3), 에뮤(4), 웜뱃(5), 코알라(7), 오리너구리(9).</div>
+            <div class="bg-[#FAF5E8] border border-outback-border rounded-xl p-3"><strong class="text-outback-teal">🧭 활동:</strong> 라운드당 1종류 선택(게임당 종류별 1회). 1개=0, 2개=2, 3개=4, 4개=7, 5개=10, 6개+=15점.</div>
+            <div class="bg-[#FAF5E8] border border-outback-border rounded-xl p-3"><strong>🗺️ 지도 & 보너스:</strong> 방문 장소당 1점. 한 지역 4곳 최초 완성 시 <strong>+3점</strong> (같은 라운드 동시 완성 시 공동 획득).</div>
+            <div class="bg-[#FDF6E2] border border-outback-gold rounded-xl p-3"><strong>⚖️ 동점자:</strong> 총점이 같으면 <strong>부메랑 던지기 & 받기 총합</strong>이 높은 플레이어 승리.</div>
+          </div>
+        `,
+        `<button onclick="closeModal()" class="px-5 py-2 rounded-xl bg-outback-text text-white text-sm font-bold">확인</button>`
+      );
+    }
+
+    function confirmLeaveRoom() {
+      openModal(
+        '🚪 로비로 나가기',
+        `<p class="text-sm text-outback-text">현재 방에서 나가 로비로 이동할까요? (방 코드로 언제든 다시 입장할 수 있습니다.)</p>`,
+        `<button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-outback-border text-sm font-bold text-outback-muted">취소</button>
+         <button onclick="closeModal(); leaveRoom();" class="px-4 py-2 rounded-xl bg-outback-terracotta text-white text-sm font-bold">나가기</button>`
+      );
+    }
+
+    function copyTextFallback(text, msg) {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast(msg); } catch (e) { showToast('복사 실패: ' + text); }
+      document.body.removeChild(ta);
+    }
+    function copyRoomCode() { copyTextFallback(appState.roomCode, `방 코드 [${appState.roomCode}] 복사됨!`); }
+    function copyInviteLink() {
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', appState.roomCode);
+      copyTextFallback(url.toString(), '초대 링크가 복사되었습니다!');
+    }
+
+    function setMobileTab(tab) {
+      appState.mobileTab = tab;
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    function openModal(title, bodyHtml, footerHtml) {
+      document.getElementById('modalTitle').innerHTML = title;
+      document.getElementById('modalBody').innerHTML = bodyHtml;
+      document.getElementById('modalFooter').innerHTML = footerHtml;
+      document.getElementById('modalOverlay').classList.remove('hidden');
+    }
+    function closeModal() { document.getElementById('modalOverlay').classList.add('hidden'); }
+    function handleOverlayClick(e) { if (e.target.id === 'modalOverlay') closeModal(); }
+    function showToast(message) {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = isDarkMode()
+        ? 'bg-[#F2EBE0] text-[#151412] px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-bold transition-all duration-300 opacity-0 -translate-y-2 text-center'
+        : 'bg-[#2C241E] text-[#FAF5E8] px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-bold transition-all duration-300 opacity-0 -translate-y-2 text-center';
+      el.textContent = message;
+      container.appendChild(el);
+      requestAnimationFrame(() => el.classList.remove('opacity-0', '-translate-y-2'));
+      setTimeout(() => { el.classList.add('opacity-0', '-translate-y-2'); setTimeout(() => el.remove(), 300); }, 2800);
+    }
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    async function bootstrap() {
+      const params = new URLSearchParams(window.location.search);
+      const urlRoom = (params.get('room') || '').trim().toUpperCase();
+      if (urlRoom) appState.lobbyCodeInput = urlRoom;
+
+      await initFirebase();
+      renderApp();
+    }
+
+    window.addEventListener('DOMContentLoaded', bootstrap);
+  </script>
+</body>
+</html>
